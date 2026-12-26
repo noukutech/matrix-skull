@@ -52,19 +52,7 @@ struct BundleHost {
 
         switch arguments[2] {
         case "release": try releases(viewClass, bundle: bundle)
-        case "soak" where arguments.count >= 6:
-            let numbers = arguments[3...].filter { $0 != "heaviest" }.map { Double($0) ?? .nan }
-            guard numbers.count >= 3, numbers.allSatisfy({ $0.isFinite && $0 >= 0 }), numbers[0] > 0,
-                  numbers[1...2].allSatisfy({ (1...16_384).contains($0) })
-            else {
-                print("soak needs seconds, a width and a height above 0, and perhaps a time to start from")
-                exit(2)
-            }
-            // The options that draw the most characters.
-            if arguments.last == "heaviest" { store(["characterSize": "small", "density": "full", "speed": "fast"]) }
-            soak(
-                viewClass, seconds: numbers[0], size: NSSize(width: numbers[1], height: numbers[2]),
-                startTime: numbers.count > 3 ? numbers[3] : 0)
+        case "soak": soak(viewClass, arguments: Array(arguments.dropFirst(3)))
         case "skull":
             try showsSkull(viewClass, output: URL(fileURLWithPath: arguments[3]))
         case "layout": layout(viewClass)

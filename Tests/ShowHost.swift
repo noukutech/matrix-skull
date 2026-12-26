@@ -23,7 +23,20 @@ extension BundleHost {
         return (cpu, Double(info.phys_footprint) / 1_048_576)
     }
 
-    static func soak(_ viewClass: ScreenSaverView.Type, seconds: Double, size: NSSize, startTime: Double) {
+    /// Seconds, width, height, perhaps a time of the show to start from, and perhaps "heaviest" at the end.
+    static func soak(_ viewClass: ScreenSaverView.Type, arguments: [String]) {
+        let isHeaviest = arguments.last == "heaviest"
+        let numbers = (isHeaviest ? arguments.dropLast() : arguments[...]).map { Double($0) ?? .nan }
+        // Below a second there is little to measure. Every second of the start time takes 30 steps to get there.
+        guard (3...4).contains(numbers.count), (1...86_400).contains(numbers[0]),
+              numbers[1...2].allSatisfy({ (1...16_384).contains($0) }), numbers[3...].allSatisfy({ (0...3600).contains($0) })
+        else {
+            print("soak needs 1 to 86400 seconds, a width and a height up to 16384, and perhaps a start time up to 3600")
+            exit(2)
+        }
+        let seconds = numbers[0], size = NSSize(width: numbers[1], height: numbers[2])
+        // The options that draw the most characters.
+        if isHeaviest { store(["characterSize": "small", "density": "full", "speed": "fast"]) }
         guard let view = viewClass.init(frame: NSRect(origin: .zero, size: size), isPreview: false) else {
             return check(false, "view instantiates")
         }
@@ -35,7 +48,7 @@ extension BundleHost {
         NSWorkspace.shared.notificationCenter.removeObserver(view)
         view.setValue(true, forKey: "isAlwaysFullScreen")
         view.startAnimation()
-        skip(view, to: startTime)
+        skip(view, to: numbers.count > 3 ? numbers[3] : 0)
         run(for: 3)  // Leave start-up work out of the figures.
         print("size \(Int(size.width))x\(Int(size.height)) points at scale \(window.backingScaleFactor), Metal \(statistics(view)["usesMetal"] ?? 0)")
         print("fps counts frames handed to the display system; this window is never shown")

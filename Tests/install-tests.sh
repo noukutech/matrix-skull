@@ -194,8 +194,20 @@ test_receipt() (
     (recover_receipt) >/dev/null 2>&1
     [[ ! -e "$INSTALLED" ]] || fails "an unknown copy is not put back"
     replace_file "$folder/kept-receipt" "$RECEIPT"
+    # If it cannot be put back now, it stays where it is and known, so that a later run can.
+    for step in install uninstall; do
+        if (HOME="$folder"; build() { :; }; move_exactly() { return 1; }; "${step}_saver") >/dev/null 2>&1; then
+            fails "$step stops if the old copy cannot be put back"
+        fi
+        matches "$folder/.$NAME.replaced.test/$NAME.saver" "$RECEIPT" || fails "$step keeps the old copy and its receipt"
+    done
     (recover_receipt) >/dev/null 2>&1
     [[ -e "$INSTALLED" && ! -e "$folder/.$NAME.replaced.test" ]] && (check_installed_is_ours) || fails "the old copy is put back after a power cut"
+    # The same for a waiting receipt that cannot take its place.
+    mv "$RECEIPT" "$RECEIPT.new"
+    if (HOME="$folder"; replace_file() { return 1; }; uninstall_saver) >/dev/null 2>&1; then fails "a receipt that has to wait stops"; fi
+    matches "$INSTALLED" "$RECEIPT.new" || fails "the waiting receipt is kept"
+    mv "$RECEIPT.new" "$RECEIPT"
     # The receipt cannot be written and the new copy cannot be taken out again: its waiting receipt stays.
     mv "$RECEIPT" "$RECEIPT.new"
     mkdir "$RECEIPT"
@@ -210,17 +222,19 @@ test_receipt() (
 
 # Packs a copy in a folder of its own, away from the installed one and from dist.
 test_package() (
-    # "set -e" does not count in a function whose failure is handled, so look at each step.
+    # "set -e" does not count in a function whose failure is handled, so look at each step here,
+    # and give the packing a bash of its own, where a failed command ends it as it does for people.
+    packs() { /bin/bash -euo pipefail -c "$(declare -f); $1 package"; }
     folder=$(mktemp -d "$BUILD/package-test.XXXXXX") || exit 1
     trap 'rm -rf "$folder"' EXIT
     fails() { echo "FAIL package: $1"; exit 1; }
     project=$PWD
     mkdir "$folder/project" && cp -R Info.plist LICENSE Packaging "$folder/project/" || fails "the project is copied"
-    BUILD="$folder" INSTALLED="$folder/$NAME.saver" INSTALL_DIR="$folder" RECEIPT="$folder/receipt"
+    export NAME BUILD="$folder" INSTALLED="$folder/$NAME.saver" INSTALL_DIR="$folder" RECEIPT="$folder/receipt"
     ditto "$SAVER" "$INSTALLED" && receipt_for "$INSTALLED" > "$RECEIPT" || fails "a copy is installed"
     cd "$folder/project" || fails "the copy opens"
     zip="dist/$NAME-$(plutil -extract CFBundleShortVersionString raw Info.plist).zip"
-    (package) > "$folder/said" || fails "it packs"
+    packs "" > "$folder/said" || fails "it packs"
     [[ "$(tail -1 "$folder/said")" == "$(cd dist && shasum -a 256 "$(basename "$zip")")" ]] || fails "the checksum is that of the zip"
     mkdir "$folder/unpacked" && ditto -x -k "$zip" "$folder/unpacked" || fails "the zip opens"
     diff -r "$INSTALLED" "$folder/unpacked/"*"/$NAME.saver" >/dev/null || fails "the zip holds the installed copy"
@@ -231,11 +245,13 @@ test_package() (
     [[ "$(ls -A "$folder/unpacked/"* | wc -l)" -eq 4 ]] || fails "and nothing else"
     # Stopped just before the new zip takes its place: the old one is still there.
     echo "old" > "$zip" || fails "an old zip is there"
-    if (replace_file() { return 1; }; package) >/dev/null 2>&1; then fails "a failed move is an error"; fi
-    [[ "$(cat "$zip")" == old && -z "$(find dist -name ".$NAME.*")" ]] || fails "a failure keeps the old zip and leaves nothing behind"
+    for broken in 'replace_file() { return 1; };' 'ditto() { command ditto "$@" && [[ "$1" != -c ]]; };'; do
+        if packs "$broken" >/dev/null 2>&1; then fails "a failed command is an error: $broken"; fi
+        [[ "$(cat "$zip")" == old && -z "$(find dist -name ".$NAME.*")" ]] || fails "a failure keeps the old zip and leaves nothing behind"
+    done
     rm "$zip"
     echo "precious" > "$folder/precious" && ln -s "$folder/precious" "$zip" || fails "a link is there"
-    (package) >/dev/null || fails "it packs over a link"
+    packs "" >/dev/null || fails "it packs over a link"
     [[ ! -L "$zip" && "$(cat "$folder/precious")" == precious ]] || fails "and does not follow it"
     echo "ok   package: the zip is what is installed, and replaces the old one in one step"
 )

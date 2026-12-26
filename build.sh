@@ -178,12 +178,15 @@ matches() {
 
 # After a power cut the new copy may be in place while its receipt still waits.
 recover_receipt() {
-    if matches "$INSTALLED" "$RECEIPT.new"; then replace_file "$RECEIPT.new" "$RECEIPT" || true; fi
+    # If either cannot be put right, stop: going on could lose the receipt, and with it the only way to know the copy.
+    if matches "$INSTALLED" "$RECEIPT.new"; then replace_file "$RECEIPT.new" "$RECEIPT" || exit 1; fi
     local left
     for left in "$INSTALL_DIR/.$NAME.replaced."*; do
         # Or the old copy was already moved away and the new one not there yet. Then the old one is the installed one.
         if [[ ! -e "$INSTALLED" && ! -L "$INSTALLED" ]] && matches "$left/$NAME.saver" "$RECEIPT"; then
-            move_exactly "$left/$NAME.saver" "$INSTALLED" && rmdir "$left" && echo "Put back the copy of an interrupted run" >&2
+            move_exactly "$left/$NAME.saver" "$INSTALLED" || exit 1
+            echo "Put back the copy of an interrupted run" >&2
+            rmdir "$left" || true
         fi
         [[ ! -e "$left/$NAME.saver" ]] || echo "An interrupted run left an old copy in $left" >&2
     done
@@ -321,7 +324,9 @@ uninstall_saver() {
     recover_receipt
     ends_with_finish
     move_old_aside
-    [[ -z "$ASIDE" ]] || trash_old || exit 1
+    # The receipt stays, in case an interrupted run left a copy that cannot be seen now. It fits no other copy.
+    [[ -n "$ASIDE" ]] || { echo "Nothing is installed."; return 0; }
+    trash_old || exit 1
     rm -f "$RECEIPT"
 }
 
