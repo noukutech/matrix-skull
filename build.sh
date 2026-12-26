@@ -161,8 +161,12 @@ show() {
 # Prints the hashes that identify exactly this signed bundle, one per architecture; fails if it was altered.
 code_hash() {
     codesign --verify --strict "$1" 2>/dev/null || return 1
-    local arch
-    for arch in arm64 x86_64; do codesign -dvvv -a "$arch" "$1" 2>&1 | sed -n "s/^CDHash=/$arch /p"; done
+    local arch hash
+    for arch in arm64 x86_64; do
+        hash=$(codesign -dvvv -a "$arch" "$1" 2>&1 | sed -n "s/^CDHash=/$arch /p")
+        [[ -n "$hash" ]] || return 1
+        echo "$hash"
+    done
 }
 
 # The hashes, and the file number that tells this copy from an identical one. Moving on the same volume keeps it.
@@ -189,6 +193,10 @@ recover_receipt() {
             rmdir "$left" || true
         fi
         [[ ! -e "$left/$NAME.saver" ]] || echo "An interrupted run left an old copy in $left" >&2
+    done
+    # Only told, because another run may be busy with it. Nothing uses such a copy.
+    for left in "$INSTALL_DIR/.$NAME."??????; do
+        [[ ! -e "$left/$NAME.saver" ]] || echo "An interrupted run left an unused copy in $left; you can delete that folder." >&2
     done
 }
 

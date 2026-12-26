@@ -122,7 +122,36 @@ struct RainScene {
         }
         prepareSkull(phase: phase, appearance: appearance)
         // The drops of this frame have to know the time if it jumped, or if a late display begins in the middle.
-        if time - earlier > RainSimulation.maximumStep || skull?.appearance != known { skull?.step(by: 0, phase: phase, time: time) }
+        if time - earlier > RainSimulation.maximumStep || skull?.appearance != known {
+            catchUp(phase: phase, from: skull?.appearance == known ? earlier : 0, to: time - elapsed)
+            skull?.step(by: 0, phase: phase, time: time)
+        }
+        rain(by: elapsed, phase: phase)
+        skull?.step(by: elapsed, phase: phase, time: time)
+        updateCaption(phase: phase)
+    }
+
+    /// What the drops did to the skull in the part of this phase that this display missed. Which cells they have hit cannot
+    /// be told from the time alone, so let them fall again; otherwise a display that joins late shows an earlier stage.
+    private mutating func catchUp(phase: SkullSettings.Phase, from earlier: Double, to end: Double) {
+        guard skull?.style == .forceField else { return }
+        let seconds: Double
+        switch phase {
+        case .forming(let now), .dissolving(let now): seconds = now
+        case .rain, .held: return
+        }
+        var moment = max(earlier, time - seconds)
+        while moment < end {
+            let step = min(1.0 / 30, end - moment)
+            moment += step
+            let phase = settings.skull.phase(at: moment).phase
+            skull?.step(by: 0, phase: phase, time: moment)
+            rain(by: step, phase: phase)
+        }
+    }
+
+    /// Lets the rain fall, faster over a skull that it lights or washes away.
+    private mutating func rain(by elapsed: Double, phase: SkullSettings.Phase) {
         // Taken out of the scene while the drops change it, because they belong to the scene as well.
         var skull = self.skull
         self.skull = nil
@@ -142,9 +171,7 @@ struct RainScene {
                     y: top..<top + Double(rows.count) * layer.cellHeight, lights: lights)
             }
         }
-        skull?.step(by: elapsed, phase: phase, time: time)
         self.skull = skull
-        updateCaption(phase: phase)
     }
 
     /// Makes a skull when its time comes and drops it afterwards, so that plain rain costs no memory for it.

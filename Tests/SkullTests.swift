@@ -42,6 +42,7 @@ enum SkullTests {
         mapTurns()
         skullFormsHoldsAndLeaves()
         dropsRevealTheSkull()
+        lateDisplaysCatchUp()
         rainIsDimmedOnlyOverTheSkull()
         rainHurriesOnlyWhileForming()
         captionDecodesAndDropsOut()
@@ -227,6 +228,21 @@ enum SkullTests {
         var after = 0
         scene.skull.map(SkullPicture.init)?.forEachLitCell { _, _, _, flash in if flash > 0.3 { after += 1 } }
         expect(after == 0, "flashes should be brief")
+    }
+
+    /// Held, the skull has some 6000 cells. A display that is connected, or wakes, while the drops are at work shows the same stage as the others.
+    static func lateDisplaysCatchUp() {
+        for time in [54.5, 57, 58.5, 91, 93] {
+            var scene = makeScene(), woken = makeScene(seed: 9), late = makeScene(seed: 7)
+            skip(&woken, to: 56)
+            skip(&scene, to: time)
+            late.step(by: 1.0 / 60, to: scene.time)
+            if woken.time < scene.time { woken.step(by: 1.0 / 60, to: scene.time) }
+            let cells = light(scene).cells
+            for (name, other) in [("new", late), ("woken", woken)] where other.time == scene.time {
+                expect(abs(light(other).cells - cells) < 900, "at \(time) s a \(name) display has \(light(other).cells) cells, not \(cells)")
+            }
+        }
     }
 
     static func rainIsDimmedOnlyOverTheSkull() {
