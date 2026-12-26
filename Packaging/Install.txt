@@ -1,0 +1,62 @@
+MATRIX RAIN - a screen saver for the Mac
+
+You need macOS 26 or later. It runs on Macs with Apple silicon and with Intel.
+
+
+INSTALL
+
+1. Double-click MatrixRain.saver.
+2. macOS asks whether to install it. Choose to install it for this user only.
+3. Open System Settings > Wallpaper and click Screen Saver.
+4. Choose Custom, then Other, and pick Matrix Rain.
+
+If double-clicking does not work: in the Finder choose Go > Go to Folder, type
+~/Library/Screen Savers and copy MatrixRain.saver into that folder. If there is
+no such folder, choose Go to Folder, type ~/Library and create a folder there
+with the name Screen Savers.
+
+
+IF MACOS BLOCKS IT
+
+This screen saver is not notarized by Apple, so each new Mac will probably say
+once that it cannot check it. Only go on if you got this file from someone you
+trust.
+
+1. Close the message. Do not move the screen saver to the Trash.
+2. Open System Settings > Privacy & Security and scroll down to Security.
+3. Next to the note about MatrixRain, click Open Anyway. The button is there for
+   about an hour after the message.
+4. Confirm with your password or Touch ID.
+5. Install or choose the screen saver again.
+
+
+OPTIONS
+
+Click Options next to Matrix Rain in the screen saver settings. You can change
+speed, colours, times and the words below the skull. Each user on each Mac has
+their own options.
+
+
+OLED SCREENS
+
+Protection against burn-in is on unless you turn it off in the options. For OLED
+screens, also set the display to turn off after a while, since that is the only
+full protection: System Settings > Lock Screen.
+
+
+UPDATE
+
+Install the new version in the same way and let it replace the old one. Then log
+out and back in, because macOS keeps using the old one until then. Your options
+stay.
+
+
+REMOVE
+
+Choose another screen saver first. Then, in the Finder, choose Go > Go to
+Folder, type ~/Library/Screen Savers and move MatrixRain.saver to the Trash.
+
+
+The caption fonts come from Google Fonts. Their licences are in the folder
+"Font licences" and inside the screen saver. The fonts are not installed on the
+Mac.
