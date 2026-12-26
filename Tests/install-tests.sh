@@ -208,6 +208,19 @@ test_receipt() (
     if (HOME="$folder"; replace_file() { return 1; }; uninstall_saver) >/dev/null 2>&1; then fails "a receipt that has to wait stops"; fi
     matches "$INSTALLED" "$RECEIPT.new" || fails "the waiting receipt is kept"
     mv "$RECEIPT.new" "$RECEIPT"
+    # The signature cannot be checked any more once the new copy is in place: the next run still knows that copy.
+    rm -rf "$folder/$NAME moved "*
+    before=$(stat -f %i "$INSTALLED") status=0
+    (HOME="$folder" moves=0
+        build() { :; }
+        move_exactly() { original_move_exactly "$@" && moves=$((moves + 1)); }
+        codesign() { [[ "$moves" -lt 2 ]] && command codesign "$@"; }
+        install_saver) >/dev/null 2>&1 || status=$?
+    [[ "$status" == 1 && "$(stat -f %i "$INSTALLED")" != "$before" && "$(stat -f %i "$folder/$NAME moved "*.saver)" == "$before" ]] \
+        || fails "a copy whose signature cannot be checked stays, and so does the old one"
+    (recover_receipt; check_installed_is_ours) >/dev/null 2>&1 || fails "and the next run knows it"
+    [[ ! -e "$RECEIPT.new" ]] || fails "by its waiting receipt"
+    rm -rf "$folder/$NAME moved "*
     # The receipt cannot be written and the new copy cannot be taken out again: its waiting receipt stays.
     mv "$RECEIPT" "$RECEIPT.new"
     mkdir "$RECEIPT"

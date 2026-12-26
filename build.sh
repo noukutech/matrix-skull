@@ -122,7 +122,7 @@ run_tests() {
 soak() {
     build_for_tests
     universal "$BUILD/bundle-host" -warnings-as-errors -parse-as-library Tests/*Host.swift
-    "$BUILD/bundle-host" "$TEST_SAVER" soak "${1:-600}" 1920 1080 49
+    "$BUILD/bundle-host" "$TEST_SAVER" soak "$1" 1920 1080 49
 }
 
 # Redraws the pictures that System Settings shows in its picker. They are kept in the project.
@@ -246,8 +246,9 @@ finish() {
             STAGED=""
         fi
     fi
-    # If the new copy could not be taken out again, its waiting receipt is all that still knows it.
-    matches "$INSTALLED" "$RECEIPT.new" || rm -f "$RECEIPT.new"
+    # If the new copy is still in place, its waiting receipt is all that knows it. Only the file number counts here:
+    # a check of the signature can fail for a moment, and the receipt would be lost for good.
+    [[ "$(stat -f "file %i" "$INSTALLED" 2>/dev/null)" == "$(grep '^file ' "$RECEIPT.new" 2>/dev/null)" ]] || rm -f "$RECEIPT.new"
     [[ -z "$PENDING" ]] || rm -f "$PENDING"
     [[ -z "$STAGED" ]] || rm -rf "$STAGED"
     [[ -n "$ASIDE" ]] || return 0
@@ -367,10 +368,12 @@ package() {
     echo "$packed"
 }
 
+# Only soak takes an argument. Anything else is a mistake, so say so before doing something.
+[[ $# -le 1 || ( "$1" == soak && $# -eq 2 ) ]] || set -- help
 case "${1:-}" in
     build) build ;;
     test) run_tests ;;
-    soak) soak "${2:-}" ;;
+    soak) soak "${2-600}" ;;
     thumbnails) thumbnails ;;
     skull) skull ;;
     show) show ;;
