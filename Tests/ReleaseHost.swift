@@ -42,15 +42,17 @@ extension BundleHost {
         let (view, window) = newView(viewClass, size: NSSize(width: 640, height: 480))
         run(for: 1.2)
         var restarts = 0, last = statistics(view)["time", default: 0]
+        let start = ProcessInfo.processInfo.systemUptime
         for index in 0..<100 {
-            store(["color": index % 2 == 0 ? "red" : "green"], tells: false)
+            store(["color": index % 2 == 0 ? "amber" : "green"], tells: false)
             view.perform(NSSelectorFromString("optionsChanged:"), with: nil)
             run(for: 0.02)
             let time = statistics(view)["time", default: 0]
             if time < last { restarts += 1 }
             last = time
         }
-        check((1...6).contains(restarts), "flood: 100 announcements in two seconds start the show again \(restarts) times")
+        let seconds = ProcessInfo.processInfo.systemUptime - start
+        check(restarts >= 1 && Double(restarts) <= seconds + 1, "flood: 100 announcements in \(seconds) seconds start the show again \(restarts) times")
         store(["color": "red"], tells: false)
         view.perform(NSSelectorFromString("optionsChanged:"), with: nil)
         run(for: 1.6)

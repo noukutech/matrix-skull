@@ -15,8 +15,6 @@ extension BundleHost {
     /// Kept, because a value that was set is lost with the object unless that same object has synchronized.
     private static let defaults = ScreenSaverDefaults(forModuleWithName: optionsName)!
 
-    private static var lastStored = -Double.infinity
-
     /// Leaves nothing behind in the preferences of whoever runs the tests.
     static func removeTestOptions() {
         defaults.removeObject(forKey: "options")
@@ -31,12 +29,10 @@ extension BundleHost {
         defaults.set(options.map { $0.merging(["version": 1]) { $1 } }, forKey: "options")
         defaults.synchronize()
         guard tells else { return }
-        // A view follows announcements only once a second.
-        run(for: max(0, 1.1 - (ProcessInfo.processInfo.systemUptime - lastStored)))
-        lastStored = ProcessInfo.processInfo.systemUptime
         DistributedNotificationCenter.default().postNotificationName(
             Notification.Name("\(optionsName).optionsChanged"), object: nil, deliverImmediately: true)
-        run(for: 0.3)
+        // A view follows announcements only once a second.
+        run(for: 1.2)
     }
 
     static func options(_ viewClass: ScreenSaverView.Type, output: URL) throws {
@@ -107,6 +103,7 @@ extension BundleHost {
         }
         defaults.synchronize()
         check((defaults.dictionary(forKey: "options")?["caption"] as? String) == "Wake up", "options: stored for this screen saver")
+        run(for: 1.2)
         for _ in 0..<50 where !hasExpectedRenderer(view) { run(for: 0.1) }
         check(light().x > light().y * 2, "options: OK changes the running rain, \(light())")
         check(statistics(view)["time", default: 99] < 10, "options: the show starts again")
@@ -124,11 +121,13 @@ extension BundleHost {
         use("Cancel") {
             check($0["Caption text"]?.stringValue == "" && ($0["Show a caption below the skull"] as? NSButton)?.state == .off, "options: erased words stay erased")
         }
+        run(for: 1.2)
         skip(view, to: 24)
         check(statistics(view)["showsSkull"] == 1 && statistics(view)["captionLetters"] == 0, "options: blank text means no caption")
         use("OK") { ($0["Reset to Defaults"] as? NSButton)?.performClick(nil) }
         defaults.synchronize()
         check(defaults.object(forKey: "options") == nil, "options: the defaults are not stored")
+        run(for: 1.2)
         for _ in 0..<50 where !hasExpectedRenderer(view) { run(for: 0.1) }
         check(light().y > light().x * 2, "options: back to green")
         withExtendedLifetime(viewWindow) { view.stopAnimation() }

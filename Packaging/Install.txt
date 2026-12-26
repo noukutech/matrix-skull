@@ -8,6 +8,10 @@ CHECK IT FIRST
 Anybody could change this screen saver and pass it on under the same name. So
 before you install it, compare the checksum of the zip file you downloaded:
 
+Safari unpacks downloads by itself. If you have only a folder and no zip file,
+turn off Safari > Settings > General > Open "safe" files after downloading, and
+download it again.
+
 1. Open Terminal, type  shasum -a 256  and a space, drag the zip file into the
    window and press Return.
 2. Open https://github.com/noukutech/matrix-skull/releases yourself, do not use a
@@ -38,7 +42,9 @@ described above.
 1. Close the message. Do not move the screen saver to the Trash.
 2. Open System Settings > Privacy & Security and scroll down to Security.
 3. Next to the note about MatrixSkull, click Open Anyway. The button is there for
-   about an hour after the message.
+   about an hour after the message. A Mac that a company or school manages may
+   not offer it. If macOS says that the screen saver is damaged or contains
+   malware, stop and delete it.
 4. Confirm with your password or Touch ID.
 5. Install or choose the screen saver again.
 
@@ -62,6 +68,10 @@ UPDATE
 Install the new version in the same way and let it replace the old one. Then log
 out and back in, because macOS keeps using the old one until then. Your options
 stay.
+
+Matrix Skull was called Matrix Rain before version 0.5.1. It does not replace
+Matrix Rain and starts with its own options. Choose Matrix Skull, then remove
+MatrixRain.saver as described below.
 
 
 REMOVE

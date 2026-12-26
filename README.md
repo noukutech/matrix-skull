@@ -10,7 +10,7 @@ caption below it. A small gift from [NoukuTech](https://github.com/noukutech).
 - **Your own look.** Speed, density, character size, colours, all times, the styles and the words can be changed.
 - **All displays together.** Every display shows the same skull at the same time.
 - **Easy on the screen.** Skull, caption and rain move very slowly, to make burn-in on OLED screens less likely.
-- **Private.** It never goes online, collects nothing and starts no other programs.
+- **Private.** It never goes online, sends nothing anywhere and starts no other programs.
 
 You need macOS 26 or later, on Apple silicon or Intel.
 
@@ -21,23 +21,22 @@ There are two ways. Both install it for your user only and need no administrator
 ### Download
 
 1. Get `MatrixSkull-<version>.zip` from the [latest release](https://github.com/noukutech/matrix-skull/releases/latest).
-2. **Check it before you open it.** In Terminal:
-
-   ```bash
-   shasum -a 256 ~/Downloads/MatrixSkull-*.zip
-   ```
-
-   Compare the result with the SHA-256 in the release notes. **If it differs, stop**, delete the file and
+   Safari unpacks downloads by itself. To keep the zip, first turn off Safari > Settings > General > Open "safe" files
+   after downloading.
+2. **Check it before you open it.** Open Terminal, type `shasum -a 256` and a space, drag the zip into the window and
+   press Return. Compare the result with the SHA-256 in the release notes. **If it differs, stop**, delete the file and
    [tell us](#report-a-problem).
 3. Double-click the zip, then `MatrixSkull.saver`, and install it for this user.
 4. Open System Settings > Wallpaper, click Screen Saver, choose Custom, then Other, and pick Matrix Skull.
 
 The saver is not notarized by Apple, so macOS will probably block it the first time. `Install.txt` in the zip explains
-what to do then: System Settings > Privacy & Security > Open Anyway.
+what to do then: System Settings > Privacy & Security > Open Anyway. A Mac that a company or school manages may not
+offer that.
 
 ### Clone and build
 
-You need Apple's free Command Line Tools, not the whole of Xcode. `xcode-select --install` gets them.
+You need Apple's free Command Line Tools for macOS 26 or later, not the whole of Xcode. `xcode-select --install` gets
+them, and Software Update keeps them current.
 
 ```bash
 git clone https://github.com/noukutech/matrix-skull.git
@@ -48,8 +47,12 @@ cd matrix-skull
 Then choose it as in step 4 above. To update, run `git pull` and `./build.sh install` again, then log out and back in,
 because macOS keeps a loaded screen saver in memory. `./build.sh uninstall` moves it to the Trash.
 
-`install` only replaces or removes a copy that it installed itself. If you installed the download before, move that
-copy to the Trash first.
+The script only replaces or removes a copy that it installed itself. If you installed the download before, or if
+uninstalling does not work, choose Go > Go to Folder in the Finder, type `~/Library/Screen Savers` and move
+`MatrixSkull.saver` to the Trash.
+
+Did you have it under its old name, Matrix Rain? Matrix Skull does not replace that one and starts with its own options.
+Choose Matrix Skull, then move `MatrixRain.saver` from the same folder to the Trash.
 
 ## Report a problem
 

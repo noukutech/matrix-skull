@@ -90,7 +90,9 @@ extension RainOptions {
         characterSize = choice("characterSize", characterSize)
         color = choice("color", color)
         showsSkull = yesOrNo("showsSkull") ?? showsSkull
-        let names = stored["styles"] as? [String] ?? [], known = SkullStyle.allCases.filter { names.contains($0.name) }
+        // Counted before Swift converts them all, because the list can be of any length.
+        let list = (stored["styles"] as? NSArray).flatMap { $0.count <= SkullStyle.allCases.count ? $0 : nil }
+        let names = list as? [String] ?? [], known = SkullStyle.allCases.filter { names.contains($0.name) }
         if !known.isEmpty { styles = known }
         firstSkull = seconds("firstSkull", Self.firstSkullChoices, firstSkull)
         stay = seconds("stay", Self.stayChoices, stay)

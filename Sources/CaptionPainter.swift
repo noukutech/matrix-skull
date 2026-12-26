@@ -174,9 +174,10 @@ final class CaptionRaster {
         let glowShrink = max(1, Int(glowRadius / 4)), haloShrink = max(1, Int(haloRadius / 4) / glowShrink)
         let step = glowShrink * haloShrink
         // A font can claim letters of any size. Refuse before memory is reserved, and before Int would trap on them.
-        guard Self.isReasonable(width: shape.width * size + 2 * margin, height: shape.height * size + 2 * margin) else { return nil }
-        let width = Int(((shape.width * size + 2 * margin) / Double(2 * step)).rounded(.up)) * 2 * step
-        let height = Int(((shape.height * size + 2 * margin) / Double(2 * step)).rounded(.up)) * 2 * step
+        let fullWidth = ((shape.width * size + 2 * margin) / Double(2 * step)).rounded(.up) * Double(2 * step)
+        let fullHeight = ((shape.height * size + 2 * margin) / Double(2 * step)).rounded(.up) * Double(2 * step)
+        guard Self.isReasonable(width: fullWidth, height: fullHeight) else { return nil }
+        let width = Int(fullWidth), height = Int(fullHeight)
 
         var letters = [UInt8](repeating: 0, count: width * height)
         let isDrawn = letters.withUnsafeMutableBytes { bytes -> Bool in

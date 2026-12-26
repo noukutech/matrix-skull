@@ -42,7 +42,7 @@ Building needs only Apple's Command Line Tools.
 ```
 
 The tests briefly put tiny windows in the corner of the screen, to check that frames reach the display. They fail while
-the screen is locked or asleep, and take about four minutes.
+the screen is locked or asleep, need a Mac with Metal, and take about four minutes.
 
 Bundles are built in `~/Library/Caches/io.github.noukutech.MatrixSkull/`, not in the project, because iCloud adds attributes
 to bundles in Documents that make code signing fail.
@@ -69,7 +69,7 @@ to bundles in Documents that make code signing fail.
 | `MetalRainRenderer`, `FrameData`, `DrawableSource`, `GlyphAtlas`, `RainShaders` | Drawing on the GPU |
 | `RainRenderer` | Drawing on the CPU whenever Metal does not deliver frames |
 | `RainOptions`, `OptionsStore`, `OptionsPanel` | What people can choose, where it is kept, and the sheet for it |
-| `BundledFiles` | The only files that the saver opens, with their checksums |
+| `BundledFiles` | The only files that the saver uses, with their checksums |
 | `TestSwitch`, `TestHooks` | What the tests can see and change; not in a released saver |
 | `GlyphSet`, `FrameLimiter`, `Displays` | The characters of the rain, the frame rate, and which display sleeps |
 
@@ -80,7 +80,11 @@ built bundle.
 
 Work from a fresh clone of the reviewed commit on `main`.
 
-1. Run `./build.sh test`, `./build.sh install` and `./build.sh package`.
+1. Run `./build.sh test`, `./build.sh install` and `./build.sh package`, all in that clone: `package` packs the installed
+   copy and cannot tell which source it was built from.
 2. Tag that commit `v<version>` and make a GitHub release with the zip.
 3. Put the printed SHA-256 into the release notes **and** on the NoukuTech product page. Two places, because someone who
    takes over one of them could change the zip and the checksum there together.
+
+Once, when the repository is made: turn on private vulnerability reporting in its security settings, or the link in
+[SECURITY.md](SECURITY.md) does not work.

@@ -37,7 +37,7 @@ final class MatrixSkullView: ScreenSaverView {
     private var options: RainOptions
     /// macOS may lose the announcement of a change, so look now and then.
     private var nextOptionsCheck = 0.0
-    private var lastAnnouncedCheck = -Double.infinity
+    private var lastOptionsCheck = -Double.infinity
     private var panel: OptionsPanel?
     /// Whether the displays are asleep, and since when they seem to be awake although nobody said so.
     private var isAsleep = false
@@ -137,17 +137,17 @@ final class MatrixSkullView: ScreenSaverView {
     @objc private func optionsChanged(_ notification: Notification) {
         guard !isStopped, !isAsleep else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastAnnouncedCheck >= 1 else {
-            nextOptionsCheck = min(nextOptionsCheck, lastAnnouncedCheck + 1)
+        guard now - lastOptionsCheck >= 1 else {
+            nextOptionsCheck = min(nextOptionsCheck, lastOptionsCheck + 1)
             return
         }
-        lastAnnouncedCheck = now
         applyOptions()
     }
 
     /// Starts the show again if the options are not the ones it was made with.
     private func applyOptions() {
-        nextOptionsCheck = ProcessInfo.processInfo.systemUptime + 10
+        lastOptionsCheck = ProcessInfo.processInfo.systemUptime
+        nextOptionsCheck = lastOptionsCheck + 10
         let stored = OptionsStore.load()
         guard stored != options else { return }
         options = stored
