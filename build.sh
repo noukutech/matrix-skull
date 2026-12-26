@@ -120,7 +120,6 @@ run_tests() {
 # Measures CPU, GPU and memory use at full-screen size, off screen. Takes a number of seconds.
 # Starts just before the first skull, so that ten minutes cover more than two rounds.
 soak() {
-    [[ "${1:-600}" =~ ^[1-9][0-9]{0,5}$ ]] || { echo "usage: $0 soak [seconds]" >&2; exit 2; }
     build_for_tests
     universal "$BUILD/bundle-host" -warnings-as-errors -parse-as-library Tests/*Host.swift
     "$BUILD/bundle-host" "$TEST_SAVER" soak "${1:-600}" 1920 1080 49
@@ -128,6 +127,7 @@ soak() {
 
 # Redraws the pictures that System Settings shows in its picker. They are kept in the project.
 thumbnails() {
+    [[ ! -L Resources ]] || { echo "Refusing: Resources is a link." >&2; exit 1; }
     build_for_tests
     universal "$BUILD/bundle-host" -warnings-as-errors -parse-as-library Tests/*Host.swift
     "$BUILD/bundle-host" "$TEST_SAVER" thumbnail Resources
@@ -137,11 +137,14 @@ thumbnails() {
 skull() {
     mkdir -p "$BUILD/obj"
     swiftc -O -swift-version 6 -parse-as-library Tools/BakeSkull.swift -o "$BUILD/obj/bake-skull"
-    local map
-    map=$(mktemp "$BUILD/obj/skull.map.XXXXXX")
-    "$BUILD/obj/bake-skull" "$map"
-    chmod 644 "$map"
-    replace_file "$map" Resources/skull.map
+    # Beside the old one, because one step only works within a volume. MAP is not local, for the trap.
+    [[ ! -L Resources ]] || { echo "Refusing: Resources is a link." >&2; exit 1; }
+    MAP=$(mktemp Resources/.skull.map.XXXXXX)
+    trap 'rm -f "$MAP"' EXIT
+    trap 'exit 1' INT TERM HUP
+    "$BUILD/obj/bake-skull" "$MAP"
+    chmod 644 "$MAP"
+    replace_file "$MAP" Resources/skull.map
     echo "The saver only reads files that it knows. If size or checksum changed, put them into Sources/BundledFiles.swift:"
     echo "$(stat -f %z Resources/skull.map) bytes, $(shasum -a 256 Resources/skull.map)"
 }

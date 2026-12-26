@@ -69,7 +69,7 @@ to bundles in Documents that make code signing fail.
 | `MetalRainRenderer`, `FrameData`, `DrawableSource`, `GlyphAtlas`, `RainShaders` | Drawing on the GPU |
 | `RainRenderer` | Drawing on the CPU whenever Metal does not deliver frames |
 | `RainOptions`, `OptionsStore`, `OptionsPanel` | What people can choose, where it is kept, and the sheet for it |
-| `BundledFiles` | The only files that the saver uses, with their checksums |
+| `BundledFiles` | Checks the size and checksum of the bundled fonts and the skull map before they are used |
 | `TestSwitch`, `TestHooks` | What the tests can see and change; not in a released saver |
 | `GlyphSet`, `FrameLimiter`, `Displays` | The characters of the rain, the frame rate, and which display sleeps |
 

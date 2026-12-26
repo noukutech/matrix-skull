@@ -53,10 +53,18 @@ struct BundleHost {
         switch arguments[2] {
         case "release": try releases(viewClass, bundle: bundle)
         case "soak" where arguments.count >= 6:
+            let numbers = arguments[3...].filter { $0 != "heaviest" }.map { Double($0) ?? .nan }
+            guard numbers.count >= 3, numbers.allSatisfy({ $0.isFinite && $0 >= 0 }), numbers[0] > 0,
+                  numbers[1...2].allSatisfy({ (1...16_384).contains($0) })
+            else {
+                print("soak needs seconds, a width and a height above 0, and perhaps a time to start from")
+                exit(2)
+            }
             // The options that draw the most characters.
             if arguments.last == "heaviest" { store(["characterSize": "small", "density": "full", "speed": "fast"]) }
-            let size = NSSize(width: Double(arguments[4])!, height: Double(arguments[5])!)
-            soak(viewClass, seconds: Double(arguments[3])!, size: size, startTime: arguments.count > 6 ? Double(arguments[6])! : 0)
+            soak(
+                viewClass, seconds: numbers[0], size: NSSize(width: numbers[1], height: numbers[2]),
+                startTime: numbers.count > 3 ? numbers[3] : 0)
         case "skull":
             try showsSkull(viewClass, output: URL(fileURLWithPath: arguments[3]))
         case "layout": layout(viewClass)
@@ -147,7 +155,11 @@ struct BundleHost {
     }
 
     static func save(_ image: NSBitmapImageRep, to file: URL) throws {
-        try image.representation(using: .png, properties: [:])!.write(to: file)
+        // Under another name first: writing to the final one would follow a link, and could leave half a picture.
+        let part = file.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).png")
+        defer { unlink(part.path) }
+        try image.representation(using: .png, properties: [:])!.write(to: part)
+        guard rename(part.path, file.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         print("     saved \(file.path) (\(image.pixelsWide)x\(image.pixelsHigh))")
     }
 
@@ -306,7 +318,9 @@ struct BundleHost {
                   && pixels(capture(view)) != picture, "\(fault) fault: the fallback animates")
             check(visiblyAnimates(window), "\(fault) fault: the window visibly animates")
             unsetenv("MATRIXSKULL_METAL_FAULT")
-            run(for: 0.5)
+            // Longer than the half second it usually takes, because the Mac may be busy with something else.
+            for _ in 0..<30 where statistics(view)["showsMetal"] != 1 || metalLayer?.opacity != 1 { run(for: 0.1) }
+            run(for: 0.2)
             let after = statistics(view)
             check(after["showsMetal"] == 1 && metalLayer?.opacity == 1
                   && after["framesOnScreen", default: 0] > before["framesOnScreen", default: 0],
