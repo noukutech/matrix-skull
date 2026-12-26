@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import Foundation
 import QuartzCore
 import os
@@ -12,7 +15,7 @@ final class DrawableSource: @unchecked Sendable {
     }
 
     private let layer: CAMetalLayer
-    private let queue = DispatchQueue(label: "local.hobby.MatrixRain.drawables", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "io.github.noukutech.MatrixSkull.drawables", qos: .userInteractive)
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
     init(layer: CAMetalLayer) {
@@ -35,6 +38,7 @@ final class DrawableSource: @unchecked Sendable {
         return drawable
     }
 
+    /// May give nil after waiting a second, for example while the display sleeps. The next `take` then tries again.
     private func fetch() {
         autoreleasepool {
             let drawable = layer.nextDrawable()

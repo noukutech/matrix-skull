@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 /// The size of the finished words in one font, in units of the font size.
 struct CaptionShape: Equatable {
     /// From the start of the first letter to the start of the one after the last.

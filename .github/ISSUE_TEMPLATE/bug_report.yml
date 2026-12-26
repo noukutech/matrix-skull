@@ -1,0 +1,36 @@
+name: Problem
+description: Something does not work or looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A picture or a short film helps. Please leave out private details.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Matrix Skull
+      placeholder: 0.5.1, download or built from source
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      placeholder: MacBook Air M3, macOS 27.3
+    validations:
+      required: true
+  - type: input
+    id: displays
+    attributes:
+      label: Displays
+      placeholder: built-in and one external 4K

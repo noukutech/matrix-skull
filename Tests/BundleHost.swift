@@ -1,5 +1,9 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // Loads the built .saver the way macOS does (by principal class) and runs it off screen.
 //   BundleHost <saver> test <output directory>        checks behaviour and saves pictures
+//   BundleHost <saver> release <output directory>     checks the saver without test hooks that people get
 //   BundleHost <saver> soak <seconds> <width> <height> [show time [heaviest]]  measures CPU, GPU and memory
 //   BundleHost <saver> layout|options <output directory>  only the checks of one of these files
 //   BundleHost <saver> skull <output directory>       only the check of the skull
@@ -16,7 +20,7 @@ struct BundleHost {
     }
 
     static let screenSize = NSScreen.main?.frame.size ?? NSSize(width: 1512, height: 982)
-    static let expectsMetal = ProcessInfo.processInfo.environment["MATRIXRAIN_METAL_FAULT"] == nil
+    static let expectsMetal = ProcessInfo.processInfo.environment["MATRIXSKULL_METAL_FAULT"] == nil
     static var windows = 0
 
     /// Handles app events too, because windows only learn through them whether they are visible.
@@ -31,14 +35,14 @@ struct BundleHost {
         setvbuf(stdout, nil, _IOLBF, 0)
         let arguments = CommandLine.arguments
         guard arguments.count >= 4 else {
-            print("usage: BundleHost <saver> test|layout|options|skull|show|thumbnail <directory>, or soak <seconds> <width> <height>")
+            print("usage: BundleHost <saver> test|release|layout|options|skull|show|thumbnail <directory>, or soak <seconds> <width> <height>")
             exit(2)
         }
         // Not the options of whoever runs this, and no fixed seed where the choice of seeds is tested.
-        setenv("MATRIXRAIN_OPTIONS_NAME", optionsName, 1)
+        setenv("MATRIXSKULL_OPTIONS_NAME", optionsName, 1)
         _ = NSApplication.shared
         if arguments[2] == "write" { return store(["color": arguments[3]]) }
-        if ["test", "layout"].contains(arguments[2]) { unsetenv("MATRIXRAIN_SEED") }
+        if ["test", "layout"].contains(arguments[2]) { unsetenv("MATRIXSKULL_SEED") }
         atexit { MainActor.assumeIsolated { BundleHost.removeTestOptions() } }
         NSApplication.shared.setActivationPolicy(.prohibited)
         NSApp.finishLaunching()
@@ -47,6 +51,7 @@ struct BundleHost {
         else { return check(false, "bundle loads and its principal class is a ScreenSaverView") }
 
         switch arguments[2] {
+        case "release": try releases(viewClass, bundle: bundle)
         case "soak" where arguments.count >= 6:
             // The options that draw the most characters.
             if arguments.last == "heaviest" { store(["characterSize": "small", "density": "full", "speed": "fast"]) }
@@ -290,7 +295,7 @@ struct BundleHost {
         check(statistics(view)["fallbackFrames"] == start["fallbackFrames"], "presentation: the fallback rests meanwhile")
 
         for fault in ["drawable", "command", "dropped"] {
-            setenv("MATRIXRAIN_METAL_FAULT", fault, 1)
+            setenv("MATRIXSKULL_METAL_FAULT", fault, 1)
             run(for: 1)
             let before = statistics(view), picture = pixels(capture(view))
             check(before["showsMetal"] == 0, "\(fault) fault: the fallback takes over")
@@ -300,7 +305,7 @@ struct BundleHost {
             check(statistics(view)["fallbackFrames", default: 0] > before["fallbackFrames", default: 0] + 5
                   && pixels(capture(view)) != picture, "\(fault) fault: the fallback animates")
             check(visiblyAnimates(window), "\(fault) fault: the window visibly animates")
-            unsetenv("MATRIXRAIN_METAL_FAULT")
+            unsetenv("MATRIXSKULL_METAL_FAULT")
             run(for: 0.5)
             let after = statistics(view)
             check(after["showsMetal"] == 1 && metalLayer?.opacity == 1
@@ -319,13 +324,13 @@ struct BundleHost {
         // Metal worked before the window was hidden, which says nothing about frames after it is shown again.
         window.orderOut(nil)
         run(for: 0.5)
-        setenv("MATRIXRAIN_METAL_FAULT", "dropped", 1)
+        setenv("MATRIXSKULL_METAL_FAULT", "dropped", 1)
         window.orderFrontRegardless()
         run(for: 0.2)
         check(window.occlusionState.contains(.visible) && statistics(view)["showsMetal"] == 0,
               "shown again without frames: the fallback takes over at once")
         check(visiblyAnimates(window), "shown again without frames: the window visibly animates")
-        unsetenv("MATRIXRAIN_METAL_FAULT")
+        unsetenv("MATRIXSKULL_METAL_FAULT")
         run(for: 0.5)
         check(statistics(view)["showsMetal"] == 1, "shown again without frames: Metal returns afterwards")
 
@@ -335,13 +340,13 @@ struct BundleHost {
         run(for: 0.3)
         window.orderFrontRegardless()
         run(for: 0.3)
-        setenv("MATRIXRAIN_METAL_FAULT", "dropped", 1)
+        setenv("MATRIXSKULL_METAL_FAULT", "dropped", 1)
         view.startAnimation()
         run(for: 0.2)
         check(statistics(view)["usesMetal"] == 1 && statistics(view)["showsMetal"] == 0,
               "restarted without frames: the fallback takes over at once")
         check(visiblyAnimates(window), "restarted without frames: the window visibly animates")
-        unsetenv("MATRIXRAIN_METAL_FAULT")
+        unsetenv("MATRIXSKULL_METAL_FAULT")
         run(for: 0.5)
         check(statistics(view)["showsMetal"] == 1, "restarted without frames: Metal returns afterwards")
 
@@ -355,7 +360,7 @@ struct BundleHost {
         view.removeFromSuperview()
 
         // Frames that are drawn but never shown, from the very first one on.
-        setenv("MATRIXRAIN_METAL_FAULT", "dropped", 1)
+        setenv("MATRIXSKULL_METAL_FAULT", "dropped", 1)
         guard let unseen = viewClass.init(frame: NSRect(origin: .zero, size: size), isPreview: true) else {
             return check(false, "view instantiates")
         }
@@ -369,13 +374,13 @@ struct BundleHost {
         check(unseen.layer?.sublayers?.first { $0 is CAMetalLayer }?.opacity ?? 0 < 0.02,
               "dropped from the start: the unproven Metal layer does not cover it")
         check(visiblyAnimates(window), "dropped from the start: the window visibly animates")
-        unsetenv("MATRIXRAIN_METAL_FAULT")
+        unsetenv("MATRIXSKULL_METAL_FAULT")
         run(for: 0.5)
         check(statistics(unseen)["showsMetal"] == 1, "dropped from the start: Metal takes over once frames are shown")
         unseen.removeFromSuperview()
 
         // Frames that seem to succeed but that the display never confirms: do not draw everything twice for ever.
-        setenv("MATRIXRAIN_METAL_FAULT", "unconfirmed", 1)
+        setenv("MATRIXSKULL_METAL_FAULT", "unconfirmed", 1)
         guard let doubtful = viewClass.init(frame: NSRect(origin: .zero, size: size), isPreview: true) else {
             return check(false, "view instantiates")
         }
@@ -387,11 +392,11 @@ struct BundleHost {
         run(for: 5)
         check(statistics(doubtful)["usesMetal"] == 0 && visiblyAnimates(window),
               "never confirmed: Metal is given up for a while and the fallback goes on")
-        unsetenv("MATRIXRAIN_METAL_FAULT")
+        unsetenv("MATRIXSKULL_METAL_FAULT")
         doubtful.removeFromSuperview()
 
         // A slow shader compiler must not hold up the first frames.
-        setenv("MATRIXRAIN_METAL_FAULT", "slow", 1)
+        setenv("MATRIXSKULL_METAL_FAULT", "slow", 1)
         guard let waiting = viewClass.init(frame: NSRect(origin: .zero, size: size), isPreview: true) else {
             return check(false, "view instantiates")
         }
@@ -401,13 +406,13 @@ struct BundleHost {
         check(visiblyAnimates(window), "slow start: the window visibly animates")
         check(statistics(waiting)["usesMetal"] == 0 && statistics(waiting)["fallbackFrames", default: 0] > 10,
               "slow start: the fallback animates while the shaders compile")
-        unsetenv("MATRIXRAIN_METAL_FAULT")
+        unsetenv("MATRIXSKULL_METAL_FAULT")
         run(for: 1)
         check(statistics(waiting)["showsMetal"] == 1, "slow start: Metal takes over when it is ready")
         waiting.removeFromSuperview()
 
         // Metal that never works from the start must not leave the view blank either.
-        setenv("MATRIXRAIN_METAL_FAULT", "drawable", 1)
+        setenv("MATRIXSKULL_METAL_FAULT", "drawable", 1)
         guard let unlucky = viewClass.init(frame: NSRect(origin: .zero, size: size), isPreview: true) else {
             return check(false, "view instantiates")
         }
@@ -418,7 +423,7 @@ struct BundleHost {
         check(visiblyAnimates(window), "a fault from the start: the window visibly animates")
         run(for: 5)
         check(statistics(unlucky)["usesMetal"] == 0, "a lasting fault: Metal is given up for a while")
-        unsetenv("MATRIXRAIN_METAL_FAULT")
+        unsetenv("MATRIXSKULL_METAL_FAULT")
         unlucky.stopAnimation()
     }
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import CoreGraphics
 import CoreText
 

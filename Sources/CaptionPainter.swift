@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import Accelerate
 import CoreGraphics
 import CoreText
@@ -24,14 +27,12 @@ struct CaptionFonts {
     /// because letters of many scripts join up or change places.
     let drawsWholeLine: Bool
 
-    /// Opens the font files directly, so nothing is installed or registered anywhere.
+    /// Opens the known font files directly, so nothing is installed or registered anywhere.
     init(directory: URL?, text wanted: String) {
         let text = Self.drawable(wanted)
         self.text = text
-        let files = directory.flatMap { try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil) } ?? []
-        var found = files.filter { ["ttf", "otf"].contains($0.pathExtension.lowercased()) }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-            .compactMap { (CTFontManagerCreateFontDescriptorsFromURL($0 as CFURL) as? [CTFontDescriptor])?.first }
+        let files = directory.map { folder in BundledFiles.fonts.compactMap { BundledFiles.read($0, in: folder) } } ?? []
+        var found = files.compactMap { CTFontManagerCreateFontDescriptorFromData($0 as CFData) }
             .map { Self.bold(CTFontCreateWithFontDescriptor($0, 100, nil)) }
             .filter { Self.canWrite(text, $0) }
         bundledCount = found.count
@@ -172,6 +173,8 @@ final class CaptionRaster {
         let glowRadius = size * 0.14, haloRadius = size * 0.55
         let glowShrink = max(1, Int(glowRadius / 4)), haloShrink = max(1, Int(haloRadius / 4) / glowShrink)
         let step = glowShrink * haloShrink
+        // A font can claim letters of any size. Refuse before memory is reserved, and before Int would trap on them.
+        guard Self.isReasonable(width: shape.width * size + 2 * margin, height: shape.height * size + 2 * margin) else { return nil }
         let width = Int(((shape.width * size + 2 * margin) / Double(2 * step)).rounded(.up)) * 2 * step
         let height = Int(((shape.height * size + 2 * margin) / Double(2 * step)).rounded(.up)) * 2 * step
 
@@ -222,6 +225,12 @@ final class CaptionRaster {
         self.letters = sharp
         self.halo = halo
         self.glow = glow
+    }
+
+    /// The sides are those of the largest Metal texture. The area is many times what a caption takes on the largest displays.
+    static func isReasonable(width: Double, height: Double) -> Bool {
+        width.isFinite && height.isFinite && width > 0 && height > 0 && width < 16_000 && height < 16_000
+            && width * height < 64_000_000
     }
 
     /// Averages squares of pixels. Blurring a smaller copy looks the same after scaling it up and takes a small part of the time.

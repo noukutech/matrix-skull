@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import Darwin
 
 func sine(_ angle: Double) -> Double { sin(angle) }
@@ -144,6 +147,7 @@ struct RainScene {
         updateCaption(phase: phase)
     }
 
+    /// Makes a skull when its time comes and drops it afterwards, so that plain rain costs no memory for it.
     private mutating func prepareSkull(phase: SkullSettings.Phase, appearance: Int) {
         guard phase != .rain, showsSkull, let skullMap else {
             skull = nil
@@ -153,6 +157,7 @@ struct RainScene {
         skull = Skull(
             appearance: appearance, style: .style(appearance: appearance, seed: styleSeed, of: settings.skull.styles), settings: settings.skull,
             map: skullMap, glyphCount: glyphCount, seed: seed &+ UInt64(appearance + 1) &* 0x2545_F491)
+        // The size of the words depends on their font, so choose it before placing the two.
         captionFont = fonts.next()
         captionIsFinished = false
         placeShow()
@@ -166,6 +171,7 @@ struct RainScene {
         place.areaHeight = min(0.82 * height, 0.92 * width / SkullMap.aspect)
         place.areaWidth = place.areaHeight * SkullMap.aspect
         let captionWidth = max(min(0.62 * width, 1.9 * place.areaWidth), min(0.86 * width, place.areaWidth))
+        // Whichever limit is reached first counts: long words are limited by the width, short ones by the height.
         let captionHeight = settings.skull.caption.isEmpty ? 0 : min(0.06 * height, 0.075 * place.areaHeight)
         captionSize = min(captionWidth / max(0.1, shape.advance), captionHeight)
         let gap = 1.1 * captionHeight, skullHeight = (box.bottom - box.top) * place.areaHeight

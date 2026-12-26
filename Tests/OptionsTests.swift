@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // What the options panel stores, and what the show makes of it. Run by RainSimulationTests.
 import Foundation
 
@@ -16,6 +19,7 @@ enum OptionsTests {
         fewerStylesTakeTurns()
         nothingToShow()
         everyChoiceIsSafe()
+        BundledFilesTests.run()
     }
 
     static func defaultsAreTheStandardLook() {

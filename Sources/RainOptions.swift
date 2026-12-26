@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import Foundation
 
 /// What the options panel lets people choose. Anything missing, damaged or unknown falls back to the default.
@@ -68,6 +71,8 @@ extension RainOptions {
         ]
     }
 
+    /// Any program of the same user can write these, so nothing is taken as it is: each value has to be one that the
+    /// panel offers, or its default stays. Options of an unknown version are not guessed at.
     init(stored: [String: Any]?) {
         /// Swift takes the numbers 0 and 1 for a Bool, and a Bool for a number.
         func yesOrNo(_ key: String) -> Bool? {

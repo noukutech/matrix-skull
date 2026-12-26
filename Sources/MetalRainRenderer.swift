@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import CoreGraphics
 import Metal
 import QuartzCore
@@ -29,7 +32,7 @@ final class MetalRainRenderer {
     /// Lets the tests make Metal fail. Read each time so that a fault can start and end while running.
     private enum Fault: String, Sendable {
         case unavailable, slow, drawable, command, dropped, unconfirmed
-        static var current: Fault? { getenv("MATRIXRAIN_METAL_FAULT").flatMap { Fault(rawValue: String(cString: $0)) } }
+        static var current: Fault? { TestSwitch.metalFault.flatMap(Fault.init) }
     }
 
     /// Fewer than the buffers, so the CPU never writes to one the GPU is still reading.
@@ -81,6 +84,8 @@ final class MetalRainRenderer {
         }
     }
 
+    /// The source is part of the program and not a file, because the Command Line Tools have no Metal compiler, and
+    /// because nobody can then exchange it.
     nonisolated private static func compile() -> Parts? {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return nil }
         do {
@@ -104,7 +109,7 @@ final class MetalRainRenderer {
                 // The caption lets the picture behind it shine through its letters: result = light + behind * keep.
                 caption: try pipeline("captionVertex", "captionFragment", behind: .source1Color)))
         } catch {
-            Logger(subsystem: "local.hobby.MatrixRain", category: "Metal")
+            Logger(subsystem: "io.github.noukutech.MatrixSkull", category: "Metal")
                 .error("Falling back to Core Text: \(error.localizedDescription, privacy: .public)")
             return nil
         }
@@ -182,6 +187,7 @@ final class MetalRainRenderer {
         }
     }
 
+    #if TEST_HOOKS
     /// Draws one frame to an image and waits for it. For the test host only: a stuck GPU would block the caller.
     func image(of scene: RainScene, scale: Double) -> CGImage? {
         let width = Int((scene.width * scale).rounded()), height = Int((scene.height * scale).rounded())
@@ -214,6 +220,7 @@ final class MetalRainRenderer {
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
         )
     }
+    #endif
 
     /// Uses a reusable buffer slot for frames, or a temporary buffer when `bufferSlot` is nil.
     private func encode(
@@ -323,6 +330,7 @@ final class MetalRainRenderer {
         return skullMaps != nil
     }
 
+    /// Last, because it darkens what is behind it.
     private func drawCaption(
         of scene: RainScene, scale: Double, viewport: SIMD2<Float>, with encoder: MTLRenderCommandEncoder
     ) {
@@ -371,6 +379,7 @@ final class MetalRainRenderer {
         return true
     }
 
+    /// Makes a new buffer only when the size changes. A frame that is still being drawn keeps the old one alive.
     private func frameBuffer(slot: Int?, length: Int) -> MTLBuffer? {
         if let slot, let buffer = buffers[slot], buffer.length == length { return buffer }
         let buffer = device.makeBuffer(length: max(256, length), options: .storageModeShared)

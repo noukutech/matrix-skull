@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // Measuring, picker pictures, and the skull; the rest of the test host is in BundleHost.swift.
 import QuartzCore
 import ScreenSaver

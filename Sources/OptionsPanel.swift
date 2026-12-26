@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import AppKit
 
 /// The sheet behind the Options button in System Settings.
@@ -93,7 +96,7 @@ final class OptionsPanel: NSObject {
             button.action = #selector(updateControls)
         }
         failure.isHidden = true
-        window.title = "Matrix Rain Options"
+        window.title = "Matrix Skull Options"
         window.isReleasedWhenClosed = false
         window.contentView = all
         // Leaves room for the title bar above the sheet.

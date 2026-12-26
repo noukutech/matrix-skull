@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 /// One sheet of falling characters: a grid of glyph indices plus one drop per column.
 /// Knows nothing about AppKit or pixels, so any renderer can draw it.
 struct RainSimulation {
@@ -149,6 +152,7 @@ struct RainSimulation {
         }
     }
 
+    /// The ranges are what looks like the film: no two columns alike, but none so slow or short that it stands out.
     private mutating func makeDrop(head: Double) -> Drop {
         let height = Double(rows)
         return Drop(
@@ -161,7 +165,8 @@ struct RainSimulation {
     }
 }
 
-/// Small seedable generator; the system one cannot be seeded, which tests need.
+/// Small seedable generator; the system one cannot be seeded, which tests and a show on several displays need.
+/// The constants are those of the published SplitMix64. It is not for secrets.
 struct SplitMix64: RandomNumberGenerator {
     var state: UInt64
 

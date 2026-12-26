@@ -1,17 +1,30 @@
-MATRIX RAIN - a screen saver for the Mac
+MATRIX SKULL - a screen saver for the Mac
 
 You need macOS 26 or later. It runs on Macs with Apple silicon and with Intel.
 
 
+CHECK IT FIRST
+
+Anybody could change this screen saver and pass it on under the same name. So
+before you install it, compare the checksum of the zip file you downloaded:
+
+1. Open Terminal, type  shasum -a 256  and a space, drag the zip file into the
+   window and press Return.
+2. Open https://github.com/noukutech/matrix-skull/releases yourself, do not use a
+   link that came with the file, and compare with the SHA-256 of this version.
+
+If it is not exactly the same, stop. Do not install it and delete the file.
+
+
 INSTALL
 
-1. Double-click MatrixRain.saver.
+1. Double-click MatrixSkull.saver.
 2. macOS asks whether to install it. Choose to install it for this user only.
 3. Open System Settings > Wallpaper and click Screen Saver.
-4. Choose Custom, then Other, and pick Matrix Rain.
+4. Choose Custom, then Other, and pick Matrix Skull.
 
 If double-clicking does not work: in the Finder choose Go > Go to Folder, type
-~/Library/Screen Savers and copy MatrixRain.saver into that folder. If there is
+~/Library/Screen Savers and copy MatrixSkull.saver into that folder. If there is
 no such folder, choose Go to Folder, type ~/Library and create a folder there
 with the name Screen Savers.
 
@@ -19,12 +32,12 @@ with the name Screen Savers.
 IF MACOS BLOCKS IT
 
 This screen saver is not notarized by Apple, so each new Mac will probably say
-once that it cannot check it. Only go on if you got this file from someone you
-trust.
+once that it cannot check it. Only go on if you checked the zip file as
+described above.
 
 1. Close the message. Do not move the screen saver to the Trash.
 2. Open System Settings > Privacy & Security and scroll down to Security.
-3. Next to the note about MatrixRain, click Open Anyway. The button is there for
+3. Next to the note about MatrixSkull, click Open Anyway. The button is there for
    about an hour after the message.
 4. Confirm with your password or Touch ID.
 5. Install or choose the screen saver again.
@@ -32,7 +45,7 @@ trust.
 
 OPTIONS
 
-Click Options next to Matrix Rain in the screen saver settings. You can change
+Click Options next to Matrix Skull in the screen saver settings. You can change
 speed, colours, times and the words below the skull. Each user on each Mac has
 their own options.
 
@@ -54,9 +67,13 @@ stay.
 REMOVE
 
 Choose another screen saver first. Then, in the Finder, choose Go > Go to
-Folder, type ~/Library/Screen Savers and move MatrixRain.saver to the Trash.
+Folder, type ~/Library/Screen Savers and move MatrixSkull.saver to the Trash.
 
 
 The caption fonts come from Google Fonts. Their licences are in the folder
 "Font licences" and inside the screen saver. The fonts are not installed on the
 Mac.
+
+Matrix Skull is free under the MIT licence, see Licence.txt.
+Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech).
+Questions and problems: https://github.com/noukutech/matrix-skull/issues

@@ -5,24 +5,26 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleExecutable</key>
-	<string>MatrixRain</string>
+	<string>MatrixSkull</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.hobby.MatrixRain</string>
+	<string>io.github.noukutech.MatrixSkull</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Matrix Rain</string>
+	<string>Matrix Skull</string>
 	<key>CFBundleDisplayName</key>
-	<string>Matrix Rain</string>
+	<string>Matrix Skull</string>
 	<key>CFBundlePackageType</key>
 	<string>BNDL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.5.0</string>
+	<string>0.5.1</string>
 	<key>CFBundleVersion</key>
-	<string>5</string>
+	<string>6</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Copyright © 2026 Nouku Technologies India Private Limited (NoukuTech). MIT License.</string>
 	<key>NSPrincipalClass</key>
-	<string>MatrixRainView</string>
+	<string>MatrixSkullView</string>
 </dict>
 </plist>

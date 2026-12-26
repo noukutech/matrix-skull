@@ -1,9 +1,12 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import ScreenSaver
 
 /// Keeps the options where macOS keeps those of every screen saver, separately for each user and Mac.
 enum OptionsStore {
     /// The test host uses a name of its own, so that it neither sees nor changes the real options.
-    private static let name = ProcessInfo.processInfo.environment["MATRIXRAIN_OPTIONS_NAME"] ?? "local.hobby.MatrixRain"
+    private static let name = TestSwitch.optionsName ?? "io.github.noukutech.MatrixSkull"
     private static let key = "options"
     static let changed = Notification.Name("\(name).optionsChanged")
 

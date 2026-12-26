@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import Foundation
 
 /// Brightness maps of the skull seen from several angles, made by Tools/BakeSkull.swift.
@@ -43,6 +46,7 @@ struct SkullMap {
     /// The visible part seen from the front, in fractions of the map.
     private(set) var silhouette = (left: 0.0, top: 0.0, right: 1.0, bottom: 1.0)
 
+    /// Refuses any other size, because `view` reads without checking each position.
     init?(data: Data) {
         guard data.count == Self.columns * Self.rows * Self.angles else { return nil }
         bytes = Array(data)
@@ -66,11 +70,6 @@ struct SkullMap {
         let position = min(1, max(0, (yaw / Self.widest + 1) / 2)) * Double(Self.angles - 1)
         let first = min(Self.angles - 2, Int(position))
         return (first, Float(position - Double(first)))
-    }
-
-    init?(contentsOf file: URL) {
-        guard let data = try? Data(contentsOf: file) else { return nil }
-        self.init(data: data)
     }
 
     func view(yaw: Double) -> View {

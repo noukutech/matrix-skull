@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // The options panel, what its values change, and what happens when displays sleep, come and go.
 import QuartzCore
 import ScreenSaver
@@ -6,11 +9,13 @@ extension BundleHost {
     /// A test hands its name on to the processes that it starts.
     /// Never the real ones, because the tests remove what they stored.
     static let optionsName: String = {
-        let name = ProcessInfo.processInfo.environment["MATRIXRAIN_OPTIONS_NAME"] ?? "", prefix = "local.hobby.MatrixRain.test-"
+        let name = ProcessInfo.processInfo.environment["MATRIXSKULL_OPTIONS_NAME"] ?? "", prefix = "io.github.noukutech.MatrixSkull.test-"
         return name.hasPrefix(prefix) ? name : "\(prefix)\(getpid())"
     }()
     /// Kept, because a value that was set is lost with the object unless that same object has synchronized.
     private static let defaults = ScreenSaverDefaults(forModuleWithName: optionsName)!
+
+    private static var lastStored = -Double.infinity
 
     /// Leaves nothing behind in the preferences of whoever runs the tests.
     static func removeTestOptions() {
@@ -26,6 +31,9 @@ extension BundleHost {
         defaults.set(options.map { $0.merging(["version": 1]) { $1 } }, forKey: "options")
         defaults.synchronize()
         guard tells else { return }
+        // A view follows announcements only once a second.
+        run(for: max(0, 1.1 - (ProcessInfo.processInfo.systemUptime - lastStored)))
+        lastStored = ProcessInfo.processInfo.systemUptime
         DistributedNotificationCenter.default().postNotificationName(
             Notification.Name("\(optionsName).optionsChanged"), object: nil, deliverImmediately: true)
         run(for: 0.3)
@@ -39,7 +47,7 @@ extension BundleHost {
         unsaved.arguments = [CommandLine.arguments[1], "nosave", output.path]
         // Too long for the name of a file, so macOS cannot write it.
         unsaved.environment = ProcessInfo.processInfo.environment.merging(
-            ["MATRIXRAIN_OPTIONS_NAME": "\(optionsName)-" + String(repeating: "x", count: 300)]) { $1 }
+            ["MATRIXSKULL_OPTIONS_NAME": "\(optionsName)-" + String(repeating: "x", count: 300)]) { $1 }
         try unsaved.run()
         unsaved.waitUntilExit()
         check(unsaved.terminationStatus == 0, "options: a failed save is not hidden")
@@ -235,11 +243,6 @@ extension BundleHost {
         check(speed() == 2 && speed(pressing: "OK") == 1 && speed() == 2, "options: so is a reset that was not saved")
         center.removeObserver(observer)
         withExtendedLifetime(window) { view.stopAnimation() }
-    }
-
-    private static func isRed(_ view: ScreenSaverView) -> Bool {
-        let color = brightness(capture(view), x: 0..<1, y: 0..<1)
-        return color.x > color.y * 2
     }
 
     // MARK: - Captions

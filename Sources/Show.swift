@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 /// One run of the show. All displays that take part share it, so they have the same clock and the same order of styles.
 final class Show {
     let styleSeed: UInt64

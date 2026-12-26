@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import QuartzCore
 import ScreenSaver
 
@@ -372,11 +375,11 @@ extension BundleHost {
             let observation = metal.observe(\.opacity) { metal, _ in
                 if metal.opacity < 1, watched.wasReady == nil { watched.wasReady = watched.picture.contents != nil }
             }
-            if name == "Metal stuck" { setenv("MATRIXRAIN_METAL_FAULT", "dropped", 1) } else { window.orderOut(nil) }
+            if name == "Metal stuck" { setenv("MATRIXSKULL_METAL_FAULT", "dropped", 1) } else { window.orderOut(nil) }
             run(for: 1)
             observation.invalidate()
             check(watched.wasReady == true, "memory: the picture is back before Metal fades, \(name)")
-            unsetenv("MATRIXRAIN_METAL_FAULT")
+            unsetenv("MATRIXSKULL_METAL_FAULT")
             window.orderFrontRegardless()
             run(for: 2)
         }

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 /// The ways in which the skull can form and go away.
 enum SkullStyle: Int, CaseIterable {
     /// Falling drops light it up and wash it away.

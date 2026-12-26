@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // Plain executable: XCTest and swift-testing need full Xcode, which this project does not require.
 import Darwin
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // What macOS and the host of the saver do now and then: hide views without a word, lose announcements, name no display.
 import ScreenSaver
 
@@ -7,6 +10,7 @@ extension BundleHost {
         restartsDuringSleep(viewClass)
         knowsItsDisplay(viewClass)
         findsOptionsByItself(viewClass)
+        isNotFlooded(viewClass)
         keepsReadingOrder(viewClass)
     }
 

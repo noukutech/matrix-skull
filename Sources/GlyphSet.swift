@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import CoreText
 
 /// The characters used by the rain and the installed font they come from. Both renderers share it.

@@ -1,24 +1,31 @@
 #!/bin/bash
-# Builds, tests, installs and removes the MatrixRain screen saver. Needs only the Command Line Tools.
+# Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+# SPDX-License-Identifier: MIT
+
+# Builds, tests, installs and removes the MatrixSkull screen saver. Needs only the Command Line Tools.
 set -euo pipefail
+# Before any other command: a program with the name of a system tool in a folder of the user must not run instead of it.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 cd "$(dirname "$0")"
 
-NAME=MatrixRain
-BUNDLE_ID=local.hobby.MatrixRain
+NAME=MatrixSkull
+BUNDLE_ID=io.github.noukutech.MatrixSkull
 MIN_MACOS=26.0
 PICTURES=build
 # Not inside the project: iCloud adds Finder attributes to bundles in Documents, and codesign rejects those.
 BUILD="$HOME/Library/Caches/$BUNDLE_ID"
 SAVER="$BUILD/$NAME.saver"
+# The same saver with what the test host needs. It is never installed or packed.
+TEST_SAVER="$BUILD/test/$NAME.saver"
 INSTALL_DIR="$HOME/Library/Screen Savers"
 INSTALLED="$INSTALL_DIR/$NAME.saver"
 RECEIPT="$HOME/Library/Application Support/$BUNDLE_ID/installed-code-hash"
 
 # Runs share build output, so allow one at a time. The system drops the lock if a run dies.
-if [[ -z "${MATRIXRAIN_LOCKED:-}" ]]; then
-    mkdir -p "$BUILD"
-    MATRIXRAIN_LOCKED=1 exec lockf -k -t 120 "$BUILD/lock" /bin/bash "./$(basename "$0")" "$@"
-fi
+# This keeps honest runs apart. It does not protect against a program that wants to interfere.
+mkdir -p "$BUILD"
+exec 9>>"$BUILD/lock"
+lockf -t 120 9
 
 # Waits for every background job, then fails if any failed. Never leaves a job writing after the lock is released.
 wait_all() {
@@ -29,29 +36,47 @@ wait_all() {
 
 # universal <output> <swiftc arguments...>
 universal() {
-    local output=$1 arch pids=()
+    local output=$1 arch objects pids=()
     shift
+    # A folder of its own, because the saver and its test version are built at the same time under one name.
     mkdir -p "$BUILD/obj"
+    objects=$(mktemp -d "$BUILD/obj/XXXXXX")
     for arch in arm64 x86_64; do
-        swiftc -O -wmo -swift-version 6 -warnings-as-errors -target "$arch-apple-macosx$MIN_MACOS" \
-            "$@" -o "$BUILD/obj/$(basename "$output")-$arch" &
+        swiftc -O -wmo -swift-version 6 -target "$arch-apple-macosx$MIN_MACOS" \
+            "$@" -o "$objects/$arch" &
         pids+=($!)
     done
     wait_all "${pids[@]}"
-    lipo -create "$BUILD/obj/$(basename "$output")-"{arm64,x86_64} -output "$output"
+    lipo -create "$objects/"{arm64,x86_64} -output "$output"
+    rm -rf "$objects"
 }
 
-build() {
-    rm -rf "$SAVER"
-    mkdir -p "$SAVER/Contents/MacOS"
-    cp Info.plist "$SAVER/Contents/Info.plist"
-    ditto --noextattr Resources "$SAVER/Contents/Resources"
-    universal "$SAVER/Contents/MacOS/$NAME" -module-name "$NAME" -emit-library -Xlinker -bundle Sources/*.swift
-    codesign --force --sign - "$SAVER"
-    codesign --verify --strict "$SAVER"
-    local arch
-    for arch in arm64 x86_64; do lipo "$SAVER/Contents/MacOS/$NAME" -verify_arch "$arch"; done
-    echo "Built $SAVER ($(lipo -archs "$SAVER/Contents/MacOS/$NAME"))"
+# bundle <output> <further swiftc arguments...>
+bundle() {
+    local saver=$1 arch
+    shift
+    rm -rf "$saver"
+    mkdir -p "$saver/Contents/MacOS"
+    cp Info.plist "$saver/Contents/Info.plist"
+    ditto --noextattr Resources "$saver/Contents/Resources"
+    # The licence has to come along with every copy, also when somebody passes on only the saver.
+    cp LICENSE "$saver/Contents/Resources/LICENSE.txt"
+    universal "$saver/Contents/MacOS/$NAME" "$@" -module-name "$NAME" -emit-library -Xlinker -bundle Sources/*.swift
+    codesign --force --sign - "$saver"
+    codesign --verify --strict "$saver"
+    for arch in arm64 x86_64; do lipo "$saver/Contents/MacOS/$NAME" -verify_arch "$arch"; done
+    echo "Built $saver ($(lipo -archs "$saver/Contents/MacOS/$NAME"))"
+}
+
+# Warnings do not stop this one: a later compiler may have new ones, and people should still be able to install.
+build() { bundle "$SAVER"; }
+
+build_for_tests() { bundle "$TEST_SAVER" -warnings-as-errors -D TEST_HOOKS; }
+
+# Pictures go into the project, so not through a link to somewhere else.
+make_pictures_folder() {
+    [[ ! -L "$PICTURES" ]] || { echo "Refusing: $PICTURES is a link." >&2; exit 1; }
+    mkdir -p "$PICTURES"
 }
 
 # Runs in a folder of its own, away from the installed copy.
@@ -219,51 +244,98 @@ test_receipt() (
         [[ "$status" == 1 && "$(stat -f %i "$INSTALLED")" == "$new" && -z "$(ls "$folder/.Trash")" \
             && "$(stat -f %i "$folder/$NAME moved "*.saver)" == "$before" ]] || fails "an update keeps the old copy if the place is taken after move $step"
     done
+    # A link in the place of the waiting receipt is replaced, and what it leads to stays as it is.
+    receipt_for "$INSTALLED" > "$RECEIPT"
+    rm -rf "$folder/.Trash/"*
+    echo "precious" > "$folder/precious"
+    for step in precious .Trash; do
+        ln -s "$folder/$step" "$RECEIPT.new"
+        (HOME="$folder"; build() { :; }; install_saver) >/dev/null 2>&1 || fails "an update with a link to $step in the way works"
+        [[ "$(cat "$folder/precious")" == precious && ! -L "$RECEIPT" && ! -e "$RECEIPT.new" && ! -L "$RECEIPT.new" \
+            && -z "$(find "$folder" -mindepth 1 -maxdepth 1 -name "receipt.*")" && -z "$(find "$folder/.Trash" -maxdepth 1 -type f)" ]] \
+            && (check_installed_is_ours) || fails "a planted link to $step is not followed"
+    done
     receipt_for "$INSTALLED" > "$RECEIPT"
     echo x >> "$INSTALLED/Contents/Resources/skull.map"
     if (check_installed_is_ours) 2>/dev/null; then fails "a changed copy is left alone"; fi
     echo "ok   receipt: only the copy that this script installed is moved away"
 )
 
+# Packs a copy in a folder of its own, away from the installed one and from dist.
+test_package() (
+    folder=$(mktemp -d "$BUILD/package-test.XXXXXX")
+    trap 'rm -rf "$folder"' EXIT
+    fails() { echo "FAIL package: $1"; exit 1; }
+    project=$PWD
+    mkdir "$folder/project"
+    cp -R Info.plist LICENSE Packaging "$folder/project/"
+    BUILD="$folder" INSTALLED="$folder/$NAME.saver" INSTALL_DIR="$folder" RECEIPT="$folder/receipt"
+    ditto "$SAVER" "$INSTALLED"
+    receipt_for "$INSTALLED" > "$RECEIPT"
+    cd "$folder/project"
+    zip="dist/$NAME-$(plutil -extract CFBundleShortVersionString raw Info.plist).zip"
+    (package) > "$folder/said" || fails "it packs"
+    [[ "$(tail -1 "$folder/said")" == "$(cd dist && shasum -a 256 "$(basename "$zip")")" ]] || fails "the checksum is that of the zip"
+    mkdir "$folder/unpacked"
+    ditto -x -k "$zip" "$folder/unpacked"
+    diff -r "$INSTALLED" "$folder/unpacked/"*"/$NAME.saver" >/dev/null || fails "the zip holds the installed copy"
+    cmp -s "$project/LICENSE" "$folder/unpacked/"*/Licence.txt || fails "and the licence"
+    # Stopped just before the new zip takes its place: the old one is still there.
+    echo "old" > "$zip"
+    if (mv() { return 1; }; package) >/dev/null 2>&1; then fails "a failed move is an error"; fi
+    [[ "$(cat "$zip")" == old && -z "$(find dist -name ".$NAME.*")" ]] || fails "a failure keeps the old zip and leaves nothing behind"
+    rm "$zip"
+    echo "precious" > "$folder/precious"
+    ln -s "$folder/precious" "$zip"
+    (package) >/dev/null || fails "it packs over a link"
+    [[ ! -L "$zip" && "$(cat "$folder/precious")" == precious ]] || fails "and does not follow it"
+    echo "ok   package: the zip is what is installed, and replaces the old one in one step"
+)
+
 run_tests() {
-    local pids=()
+    local pids=() hosts=()
     build & pids+=($!)
-    universal "$BUILD/unit-tests" -parse-as-library \
-        Sources/{FrameLimiter,RainSettings,RainOptions,Palette,RainScene,RainSimulation,SkullMap,Skull,SkullStyle,Caption,BurnIn,Show}.swift \
+    build_for_tests & pids+=($!)
+    universal "$BUILD/unit-tests" -warnings-as-errors -parse-as-library \
+        Sources/{FrameLimiter,RainSettings,RainOptions,Palette,RainScene,RainSimulation,SkullMap,Skull,SkullStyle,Caption,BurnIn,Show,BundledFiles}.swift \
         Tests/*Tests.swift & pids+=($!)
-    universal "$BUILD/bundle-host" -parse-as-library Tests/*Host.swift & pids+=($!)
+    universal "$BUILD/bundle-host" -warnings-as-errors -parse-as-library Tests/*Host.swift & pids+=($!)
     wait_all "${pids[@]}"
-    mkdir -p "$PICTURES"
+    make_pictures_folder
     # Once with Metal and once with the Core Text fallback.
     pids=()
     "$BUILD/unit-tests" & pids+=($!)
     local part
     for part in test options; do
-        "$BUILD/bundle-host" "$SAVER" "$part" "$PICTURES" & pids+=($!)
-        MATRIXRAIN_METAL_FAULT=unavailable "$BUILD/bundle-host" "$SAVER" "$part" "$PICTURES" & pids+=($!)
+        "$BUILD/bundle-host" "$TEST_SAVER" "$part" "$PICTURES" & hosts+=($!)
+        MATRIXSKULL_METAL_FAULT=unavailable "$BUILD/bundle-host" "$TEST_SAVER" "$part" "$PICTURES" & hosts+=($!)
     done
+    # And the saver that people get, which has no doors for tests.
+    "$BUILD/bundle-host" "$SAVER" release "$PICTURES" & hosts+=($!)
     local status=0
     # Not in the background, where bash ignores Ctrl-C.
     test_receipt || status=1
-    wait_all "${pids[@]}" || status=1
-    # macOS may write the emptied options of a test after that test has removed the file.
-    rm -f "$HOME/Library/Preferences/ByHost/$BUNDLE_ID".test-*.plist
+    test_package || status=1
+    wait_all "${pids[@]}" "${hosts[@]}" || status=1
+    # macOS may write the emptied options of a test after that test has removed the file. Only those of this run.
+    local host
+    for host in "${hosts[@]}"; do rm -f "$HOME/Library/Preferences/ByHost/$BUNDLE_ID.test-$host"[.-]*plist; done
     return "$status"
 }
 
 # Measures CPU, GPU and memory use at full-screen size, off screen. Takes a number of seconds.
 # Starts just before the first skull, so that ten minutes cover more than two rounds.
 soak() {
-    build
-    universal "$BUILD/bundle-host" -parse-as-library Tests/*Host.swift
-    "$BUILD/bundle-host" "$SAVER" soak "${1:-600}" 1920 1080 49
+    build_for_tests
+    universal "$BUILD/bundle-host" -warnings-as-errors -parse-as-library Tests/*Host.swift
+    "$BUILD/bundle-host" "$TEST_SAVER" soak "${1:-600}" 1920 1080 49
 }
 
 # Redraws the pictures that System Settings shows in its picker. They are kept in the project.
 thumbnails() {
-    build
-    universal "$BUILD/bundle-host" -parse-as-library Tests/*Host.swift
-    "$BUILD/bundle-host" "$SAVER" thumbnail Resources
+    build_for_tests
+    universal "$BUILD/bundle-host" -warnings-as-errors -parse-as-library Tests/*Host.swift
+    "$BUILD/bundle-host" "$TEST_SAVER" thumbnail Resources
 }
 
 # Computes the pictures of the skull again after a change to its shape. They are kept in the project.
@@ -271,15 +343,17 @@ skull() {
     mkdir -p "$BUILD/obj"
     swiftc -O -swift-version 6 -parse-as-library Tools/BakeSkull.swift -o "$BUILD/obj/bake-skull"
     "$BUILD/obj/bake-skull" Resources/skull.map
+    echo "The saver only opens files that it knows. If this changed, put it into Sources/BundledFiles.swift:"
+    shasum -a 256 Resources/skull.map
 }
 
 # Saves pictures of every stage of the skull.
 show() {
-    build
-    universal "$BUILD/bundle-host" -parse-as-library Tests/*Host.swift
-    mkdir -p "$PICTURES"
-    "$BUILD/bundle-host" "$SAVER" show "$PICTURES"
-    MATRIXRAIN_METAL_FAULT=unavailable "$BUILD/bundle-host" "$SAVER" show "$PICTURES"
+    build_for_tests
+    universal "$BUILD/bundle-host" -warnings-as-errors -parse-as-library Tests/*Host.swift
+    make_pictures_folder
+    "$BUILD/bundle-host" "$TEST_SAVER" show "$PICTURES"
+    MATRIXSKULL_METAL_FAULT=unavailable "$BUILD/bundle-host" "$TEST_SAVER" show "$PICTURES"
 }
 
 # Prints the hashes that identify exactly this signed bundle, one per architecture; fails if it was altered.
@@ -302,7 +376,7 @@ matches() {
 
 # After a power cut the new copy may be in place while its receipt still waits.
 recover_receipt() {
-    if matches "$INSTALLED" "$RECEIPT.new" && [[ ! -d "$RECEIPT" ]]; then mv -f "$RECEIPT.new" "$RECEIPT"; fi
+    if matches "$INSTALLED" "$RECEIPT.new" && [[ ! -d "$RECEIPT" ]]; then mv -fh "$RECEIPT.new" "$RECEIPT"; fi
     local left
     for left in "$INSTALL_DIR/.$NAME.replaced."*; do
         [[ ! -e "$left/$NAME.saver" ]] || echo "An interrupted run left an old copy in $left" >&2
@@ -336,12 +410,12 @@ if system.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 4) != 0
 }
 
 # Runs whenever the script ends, also after Ctrl-C. Until the new bundle is in place the old one goes back.
-STAGED="" ASIDE="" IS_OURS=""
+STAGED="" ASIDE="" IS_OURS="" PENDING=""
 finish() {
     trap '' INT TERM HUP
     # One failure must not keep the rest from being cleaned up.
     set +e
-    if matches "$INSTALLED" "$RECEIPT.new" && ! mv -f "$RECEIPT.new" "$RECEIPT"; then
+    if matches "$INSTALLED" "$RECEIPT.new" && ! mv -fh "$RECEIPT.new" "$RECEIPT"; then
         # Without its receipt the new copy could never be updated or removed, so take it out again.
         echo "The receipt $RECEIPT cannot be written, so the new copy is not installed." >&2
         move_exactly "$INSTALLED" "$STAGED/$NAME.saver"
@@ -352,6 +426,7 @@ finish() {
         fi
     fi
     rm -f "$RECEIPT.new"
+    [[ -z "$PENDING" ]] || rm -f "$PENDING"
     [[ -z "$STAGED" ]] || rm -rf "$STAGED"
     [[ -n "$ASIDE" ]] || return 0
     local old="$ASIDE/$NAME.saver" beside
@@ -408,11 +483,16 @@ install_saver() {
     # Copy and verify under a hidden name first, so a failed copy never sits at the live path.
     STAGED=$(mktemp -d "$INSTALL_DIR/.$NAME.XXXXXX")
     ditto "$SAVER" "$STAGED/$NAME.saver"
-    receipt_for "$STAGED/$NAME.saver" > "$RECEIPT.new"
+    # Into a new file first: writing to a name that others can foresee would follow a link that somebody left there.
+    # Moving with -h replaces such a link itself.
+    [[ -L "$RECEIPT.new" || ! -d "$RECEIPT.new" ]] || { echo "Refusing: $RECEIPT.new is a folder." >&2; exit 1; }
+    PENDING=$(mktemp "$RECEIPT.XXXXXX")
+    receipt_for "$STAGED/$NAME.saver" > "$PENDING"
+    mv -fh "$PENDING" "$RECEIPT.new" || exit 1
     move_old_aside
     move_exactly "$STAGED/$NAME.saver" "$INSTALLED" || exit 1
     matches "$INSTALLED" "$RECEIPT.new" || was_replaced
-    mv -f "$RECEIPT.new" "$RECEIPT" || exit 1
+    mv -fh "$RECEIPT.new" "$RECEIPT" || exit 1
     echo "Installed $INSTALLED"
     [[ -n "$ASIDE" ]] || return 0
     # If somebody replaced the new copy already, finish keeps the old one.
@@ -433,31 +513,36 @@ package() {
     recover_receipt
     [[ -e "$INSTALLED" ]] || { echo "Refusing: nothing is installed. Run install first." >&2; exit 1; }
     check_installed_is_ours
-    local version work copy
+    local version work copy packed zip
     version=$(plutil -extract CFBundleShortVersionString raw "$INSTALLED/Contents/Info.plist")
     [[ "$version" == "$(plutil -extract CFBundleShortVersionString raw Info.plist)" ]] || {
         echo "Refusing: version $version is installed, but the project has another. Run install first." >&2; exit 1; }
-    [[ ! -d "dist/$NAME-$version.zip" ]] || { echo "Refusing: dist/$NAME-$version.zip is a folder." >&2; exit 1; }
+    [[ ! -L dist ]] || { echo "Refusing: dist is a link." >&2; exit 1; }
+    [[ -L "dist/$NAME-$version.zip" || ! -d "dist/$NAME-$version.zip" ]] || {
+        echo "Refusing: dist/$NAME-$version.zip is a folder." >&2; exit 1; }
     work="$BUILD/package"
-    copy="$work/Matrix Rain $version"
+    copy="$work/Matrix Skull $version"
     rm -rf "$work"
     mkdir -p "$copy/Font licences" dist
     ditto --noextattr --norsrc "$INSTALLED" "$copy/$NAME.saver"
     cp Packaging/Install.txt "$copy/"
+    cp LICENSE "$copy/Licence.txt"
     # A failed command ends the script, so two empty answers cannot pass for the same.
-    local packed
     packed=$(code_hash "$copy/$NAME.saver")
     [[ -n "$packed" && "$packed" == "$(grep -v '^file ' "$RECEIPT")" ]] || {
         echo "Refusing: the copy is not what was installed." >&2; exit 1; }
     cp "$copy/$NAME.saver"/Contents/Resources/Fonts/*.txt "$copy/Font licences/"
-    zip="dist/.$NAME-$version.$$.zip"
-    trap 'rm -f "$zip"' EXIT
-    rm -f "$zip"
-    ditto -c -k --norsrc --noextattr --keepParent "$copy" "$zip"
-    rm -f "dist/$NAME-$version.zip"
-    move_exactly "$zip" "dist/$NAME-$version.zip"
-    echo "Packed dist/$NAME-$version.zip, $(stat -f %z "dist/$NAME-$version.zip") bytes"
-    shasum -a 256 "dist/$NAME-$version.zip"
+    PACKING=$(mktemp -d "dist/.$NAME.XXXXXX")
+    trap 'rm -rf "$PACKING"' EXIT
+    trap 'exit 1' INT TERM HUP
+    zip="$NAME-$version.zip"
+    ditto -c -k --norsrc --noextattr --keepParent "$copy" "$PACKING/$zip"
+    # Of the zip that was just made, not of what may be at the final place a moment later.
+    packed=$(cd "$PACKING" && shasum -a 256 "$zip")
+    # One step, so that there is always either the old zip or the new one.
+    mv -fh "$PACKING/$zip" "dist/$zip" || exit 1
+    echo "Packed dist/$zip, $(stat -f %z "dist/$zip") bytes. Publish this checksum apart from the zip:"
+    echo "$packed"
 }
 
 case "${1:-}" in

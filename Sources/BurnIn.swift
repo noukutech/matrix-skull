@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 /// Keeps things from standing in the same place for hours, which could leave a ghost on an OLED screen.
 /// Depends only on the seed and the time of the show, so that all displays agree.
 struct BurnInProtection {

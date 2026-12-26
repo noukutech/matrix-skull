@@ -1,10 +1,13 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // The colour cycle and the skull show. Run by RainSimulationTests.
 import Foundation
 
 @MainActor
 enum SkullTests {
     static let settings = RainSettings.standard
-    static let map = SkullMap(contentsOf: URL(fileURLWithPath: "Resources/skull.map"))
+    static let map = BundledFiles.read("skull.map", in: URL(fileURLWithPath: "Resources")).flatMap(SkullMap.init(data:))
 
     static func expect(_ condition: Bool, _ message: String, line: Int = #line) {
         RainSimulationTests.expect(condition, message, line: line)
