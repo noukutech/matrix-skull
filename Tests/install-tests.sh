@@ -64,6 +64,15 @@ test_receipt() (
     if (persist "$folder/nowhere/at/all") 2>/dev/null; then fails "what is not there cannot be on the disk"; fi
     local call old home found aside
     if (settle "$folder/nowhere/at/all") 2>/dev/null; then fails "nor can a folder that is not there"; fi
+    # A folder that cannot be read is not left out: the update stops, and the old copy stays with its receipt.
+    old=$(stat -f %i "$INSTALLED")
+    if (HOME="$folder"
+        build() { :; }
+        ditto() { command ditto "$@" && chmod 0 "$2/Contents/Resources/Fonts"; }
+        eval "original_$(declare -f finish)"
+        finish() { chmod -R u+rwX "$folder"; original_finish; }
+        install_saver) >/dev/null 2>&1; then fails "an update stops at a folder that cannot be read"; fi
+    [[ "$(stat -f %i "$INSTALLED")" == "$old" ]] && (check_installed_is_ours) || fails "and the old copy stays"
     # An error of the disk is not hidden by a second try, but a disk without the full flush is no error.
     for call in "EIO 1" "ENOTSUP 0"; do
         found=0

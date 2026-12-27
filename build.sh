@@ -148,9 +148,10 @@ thumbnails() {
 skull() {
     mkdir -p "$BUILD/obj"
     swiftc -O -swift-version 6 -parse-as-library Tools/BakeSkull.swift -o "$BUILD/obj/bake-skull"
-    # Beside the old one, because one step only works within a volume. MAP is not local, for the trap.
+    # In the project, because one step only works within a volume, but not in Resources, where a leftover would get into
+    # the saver. MAP is not local, for the trap.
     [[ ! -L Resources ]] || { echo "Refusing: Resources is a link." >&2; exit 1; }
-    MAP=$(mktemp Resources/.skull.map.XXXXXX)
+    MAP=$(mktemp .skull.map.XXXXXX)
     trap 'rm -f "$MAP"' EXIT
     trap 'exit 1' INT TERM HUP
     "$BUILD/obj/bake-skull" "$MAP"
@@ -201,7 +202,7 @@ recover_receipt() {
     for left in "$INSTALL_DIR/.$NAME.replaced."*; do
         # Or the old copy was already moved away and the new one not there yet. Then the old one is the installed one.
         if [[ ! -e "$INSTALLED" && ! -L "$INSTALLED" ]] && matches "$left/$NAME.saver" "$RECEIPT"; then
-            move_exactly "$left/$NAME.saver" "$INSTALLED" || exit 1
+            move_exactly "$left/$NAME.saver" "$INSTALLED" && settle "$INSTALLED" "$left/$NAME.saver" || exit 1
             echo "Put back the copy of an interrupted run" >&2
             rmdir "$left" || true
         fi
@@ -250,8 +251,11 @@ def flush(path):
 # Writes a file, or a folder and everything in it, to the disk.
 persist() {
     /usr/bin/python3 -I -c "$FLUSH"'
+def stop(error):
+    # Otherwise walk leaves out a folder that it cannot read, without a word.
+    raise error
 try:
-    for folder, _, names in os.walk(sys.argv[1], topdown=False):
+    for folder, _, names in os.walk(sys.argv[1], topdown=False, onerror=stop) if os.path.isdir(sys.argv[1]) else []:
         for path in [os.path.join(folder, name) for name in names] + [folder]:
             if not os.path.islink(path):
                 file = os.open(path, os.O_RDONLY)
