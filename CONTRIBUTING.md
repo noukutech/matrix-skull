@@ -32,6 +32,7 @@ Building needs only Apple's Command Line Tools.
 ```bash
 ./build.sh build      # universal, ad-hoc signed MatrixSkull.saver
 ./build.sh test       # unit tests, then runs the bundle, mostly off screen, and saves build/*.png
+./build.sh check      # the part of the tests that needs no display; GitHub runs it for every pull request
 ./build.sh soak 600   # measures the CPU, GPU time and memory this saver uses, for a number of seconds
 ./build.sh show       # saves pictures of every stage of the skull to build/
 ./build.sh thumbnails # redraws the pictures shown in System Settings
@@ -80,10 +81,9 @@ built bundle.
 
 Work from a fresh clone of the reviewed commit on `main`.
 
-1. Run `./build.sh test`, `./build.sh install` and `./build.sh package`, all in that clone: `package` packs the installed
-   copy and cannot tell which source it was built from.
-2. Tag that commit `v<version>` and make a GitHub release with the zip, marked as a pre-release, and the printed SHA-256
-   in its notes.
+1. Run `./build.sh test`. GitHub only runs `check`, which cannot see what the saver shows on a display.
+2. Tag that commit `v<version>` and push the tag. GitHub then builds the zip, makes a pre-release of it with the SHA-256 in
+   the notes, and signs a statement that it was built from this repository.
 3. Try it as people get it: download the zip with a browser in a fresh user account, follow `Install.txt`, choose the saver
    in System Settings, and install it once over an earlier version. Then take the pre-release mark away.
 4. Put the SHA-256 on the NoukuTech product page as well. Two places, because someone who
