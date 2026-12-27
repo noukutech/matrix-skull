@@ -3,7 +3,9 @@
 A free screen saver for the Mac: glowing characters fall like rain, and out of them a slowly turning skull forms with a
 caption below it. A small gift from [NoukuTech](https://github.com/noukutech).
 
-![The skull with its caption in green rain](docs/screenshot.jpg)
+https://github.com/user-attachments/assets/7e64d146-4548-4e69-a9fd-66717805c712
+
+*Video, 30 seconds, with sound: the skull forming out of the green rain. Press play.*
 
 - **Three ways to form.** Falling drops light the skull up, a bright line scans it in like a hologram, or a swarm of
   characters flies together. They take turns in a shuffled order.
