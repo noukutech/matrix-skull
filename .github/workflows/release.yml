@@ -1,0 +1,95 @@
+# Builds the version in Info.plist from main, tags it, and makes a pre-release with the zip and its checksum. A person
+# tries it and then takes the pre-release mark away, see CONTRIBUTING.md.
+name: Release
+
+# Started by hand on main, not by a tag: a tag can sit on a commit nobody merged, and would bring its own copy of this file.
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The full id of the commit on main that passed ./build.sh test on a real Mac
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  build:
+    name: Build the zip
+    runs-on: macos-26
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # Against mistakes. Whoever may start this can also make a release without it.
+      - name: Only the tested commit on main is released
+        env:
+          TESTED: ${{ inputs.commit }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run this on main, not on $GITHUB_REF."; exit 1; }
+          [[ "$TESTED" == "$GITHUB_SHA" ]] || {
+            echo "::error::main is at $GITHUB_SHA, which is not the commit that was tested. Test that one."; exit 1; }
+      # Pinned to a commit, because a tag can be moved to other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        run: echo "version=$(plutil -extract CFBundleShortVersionString raw Info.plist)" >> "$GITHUB_OUTPUT"
+      - run: ./build.sh check
+      # Packs the installed copy, so install it on this machine first.
+      - run: ./build.sh install
+      - run: ./build.sh package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zip
+          path: dist/MatrixSkull-${{ steps.version.outputs.version }}.zip
+          if-no-files-found: error
+          # For a second attempt of the same run.
+          overwrite: true
+
+  # Apart from the build, so that no code of the project runs with the right to write releases.
+  publish:
+    name: Publish the pre-release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: v${{ needs.build.outputs.version }}
+      ZIP: MatrixSkull-${{ needs.build.outputs.version }}.zip
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zip
+      - name: Tag the commit that was built
+        run: |
+          # Fails if the tag exists, which is fine for a second attempt, as long as it is on this commit. The rules of the
+          # repository keep a version tag from being moved or deleted afterwards.
+          gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --silent || true
+          tagged=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha) || {
+            echo "::error::GitHub did not make the tag, see above. Is $GITHUB_SHA still the newest commit on main?"; exit 1; }
+          [[ "$tagged" == "$GITHUB_SHA" ]] || {
+            echo "::error::$TAG is already on $tagged. Raise the version in Info.plist for a new release."; exit 1; }
+      # Lets anybody check that GitHub built this zip from this repository: gh attestation verify <zip> --repo <repository>
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.ZIP }}
+      - name: Make the pre-release
+        run: |
+          {
+            echo "SHA-256 of the download. Check it before you open the zip, as the README explains:"
+            echo
+            echo '```'
+            sha256sum -- "$ZIP"
+            echo '```'
+          } > notes.md
+          gh release create "$TAG" --verify-tag --prerelease --generate-notes --notes-file notes.md \
+            --title "Matrix Skull ${TAG#v}" -- "$ZIP"

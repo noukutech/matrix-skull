@@ -1,0 +1,29 @@
+# Builds and tests pull requests without conflicts, and what is merged. The tests that need a display run on a real Mac before a release.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      # Pinned to a commit, because a tag can be moved to other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./build.sh check
+      # The release does the same, and should not be the first to find out that it fails.
+      - run: ./build.sh install
+      - run: ./build.sh package

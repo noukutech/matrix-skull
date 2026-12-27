@@ -32,6 +32,7 @@ Building needs only Apple's Command Line Tools.
 ```bash
 ./build.sh build      # universal, ad-hoc signed MatrixSkull.saver
 ./build.sh test       # unit tests, then runs the bundle, mostly off screen, and saves build/*.png
+./build.sh check      # the part of the tests that needs no display; GitHub runs it for pull requests without conflicts
 ./build.sh soak 600   # measures the CPU, GPU time and memory this saver uses, for a number of seconds
 ./build.sh show       # saves pictures of every stage of the skull to build/
 ./build.sh thumbnails # redraws the pictures shown in System Settings
@@ -78,16 +79,23 @@ built bundle.
 
 ## Releasing (maintainers)
 
-Work from a fresh clone of the reviewed commit on `main`.
+If the tag `v<version>` already exists for the version in `Info.plist`, released or not, first merge a pull request that
+raises `CFBundleShortVersionString` and `CFBundleVersion`. Then work from a fresh clone of `main`, and merge nothing else
+until the pre-release is there: GitHub may refuse to tag a commit that is no longer the newest one.
 
-1. Run `./build.sh test`, `./build.sh install` and `./build.sh package`, all in that clone: `package` packs the installed
-   copy and cannot tell which source it was built from.
-2. Tag that commit `v<version>` and make a GitHub release with the zip, marked as a pre-release, and the printed SHA-256
-   in its notes.
-3. Try it as people get it: download the zip with a browser in a fresh user account, follow `Install.txt`, choose the saver
-   in System Settings, and install it once over an earlier version. Then take the pre-release mark away.
-4. Put the SHA-256 on the NoukuTech product page as well. Two places, because someone who
-   takes over one of them could change the zip and the checksum there together.
+1. Run `./build.sh test`. GitHub only runs `check`, which cannot see what the saver shows on a display.
+2. On GitHub, open Actions, Release, press "Run workflow" on `main`, and enter the commit that you tested, from
+   `git rev-parse HEAD`. It builds the zip, tags the commit `v<version>`, makes a pre-release with the SHA-256 in the
+   notes, and signs a statement that the zip was built from this repository. If it fails on the way, look at the
+   releases first. If the pre-release is there with the zip and its checksum, nothing is left to do. Otherwise delete the
+   draft, if there is one, and use "Re-run failed jobs" of that same run.
+3. Put the SHA-256 on the NoukuTech product page as well, with its version and next to the one of the current release,
+   because `Install.txt` tells people to compare them. Two places, because someone who takes over one of them could change
+   the zip and the checksum there together.
+4. Try it as people get it: download the zip with a browser in a fresh user account, follow `Install.txt`, choose the saver
+   in System Settings, and install it once over an earlier version. Then take the pre-release mark away and choose "Set
+   as the latest release".
 
 Once, when the repository is made: turn on private vulnerability reporting in its security settings, or the link in
-[SECURITY.md](SECURITY.md) does not work.
+[SECURITY.md](SECURITY.md) does not work. Add an active ruleset for all tags that restricts updates and deletions
+but not creations, with an empty bypass list, so that a version stays what it was.

@@ -12,8 +12,8 @@ cd "$(dirname "$0")"
 
 # Only soak takes an argument. Anything else is a mistake, so say so before doing something.
 [[ $# -le 1 || ( "$1" == soak && $# -eq 2 ) ]] || set -- help
-if [[ ! "${1:-}" =~ ^(build|test|soak|thumbnails|skull|show|install|uninstall|package)$ ]]; then
-    echo "usage: $0 build|test|soak [seconds]|thumbnails|skull|show|install|uninstall|package" >&2
+if [[ ! "${1:-}" =~ ^(build|test|check|soak|thumbnails|skull|show|install|uninstall|package)$ ]]; then
+    echo "usage: $0 build|test|check|soak [seconds]|thumbnails|skull|show|install|uninstall|package" >&2
     exit 2
 fi
 
@@ -96,6 +96,7 @@ make_pictures_folder() {
     [[ -z "$(find "$PICTURES" -type l)" ]] || { echo "Refusing: there is a link in $PICTURES." >&2; exit 1; }
 }
 
+# "check" leaves out what needs a display: a Mac in a data centre may not show windows as a real one does.
 run_tests() {
     source Tests/install-tests.sh
     local pids=() hosts=()
@@ -106,6 +107,12 @@ run_tests() {
         Tests/*Tests.swift & pids+=($!)
     universal "$BUILD/bundle-host" -warnings-as-errors -parse-as-library Tests/*Host.swift & pids+=($!)
     wait_all "${pids[@]}"
+    if [[ "$1" == check ]]; then
+        "$BUILD/unit-tests"
+        test_receipt
+        test_package
+        return
+    fi
     make_pictures_folder
     # Once with Metal and once with the Core Text fallback.
     pids=()
@@ -467,7 +474,7 @@ package() {
 
 case "${1:-}" in
     build) build ;;
-    test) run_tests ;;
+    test | check) run_tests "$1" ;;
     soak) soak "${2-600}" ;;
     thumbnails) thumbnails ;;
     skull) skull ;;
