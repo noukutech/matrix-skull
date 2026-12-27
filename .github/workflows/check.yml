@@ -24,3 +24,6 @@ jobs:
         with:
           persist-credentials: false
       - run: ./build.sh check
+      # The release does the same, and should not be the first to find out that it fails.
+      - run: ./build.sh install
+      - run: ./build.sh package

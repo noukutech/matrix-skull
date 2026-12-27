@@ -43,8 +43,10 @@ extension BundleHost {
     /// Moments of an appearance in which the skull looks straight ahead and the hologram has no glitch; see Skull and SkullRow.
     private static func frontalTime(appearance: Int) -> Double {
         let start = skullStart(appearance) + 12, half = Double.pi / 0.42
-        return (0...).lazy.map { ((start / half).rounded(.up) + Double($0)) * half }
-            .first { ($0 * 0.37).truncatingRemainder(dividingBy: 1) > 0.05 && ($0 * 0.37).truncatingRemainder(dividingBy: 1) < 0.95 }!
+        // A plain loop, because some compilers take too long to find the types of a chain of closures.
+        var time = (start / half).rounded(.up) * half
+        while !(0.05..<0.95).contains((time * 0.37).truncatingRemainder(dividingBy: 1)) { time += half }
+        return time
     }
 
     /// Bounds of everything brighter than a limit, in pixels from the top left.
