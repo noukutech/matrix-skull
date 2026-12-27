@@ -46,6 +46,15 @@ test_receipt() (
     receipt_for "$INSTALLED" > "$RECEIPT"
     if (HOME="$folder/nowhere"; uninstall_saver) 2>/dev/null; then fails "no Trash"; fi
     (check_installed_is_ours) && [[ -e "$INSTALLED" ]] || fails "it is back when there is no Trash"
+    # A power cut keeps the order of the steps only if the new copy is on the disk before the old one moves.
+    (HOME="$folder"
+        build() { :; }
+        eval "original_$(declare -f persist)"; eval "really_$(declare -f move_exactly)"
+        persist() { echo persist >> "$folder/steps"; original_persist "$@"; }
+        move_exactly() { echo move >> "$folder/steps"; really_move_exactly "$@"; }
+        install_saver) >/dev/null 2>&1 || fails "an update writes its files to the disk"
+    [[ "$(head -2 "$folder/steps" | tr '\n' ' ')" == "persist move " ]] || fails "and does so before anything moves"
+    if (persist "$folder/nowhere/at/all") 2>/dev/null; then fails "what is not there cannot be on the disk"; fi
     # Interrupted after every single move: a working copy stays installed, with its receipt, and nothing is lost.
     local signal step command before status
     eval "original_$(declare -f move_exactly)"
@@ -243,7 +252,7 @@ test_package() (
     fails() { echo "FAIL package: $1"; exit 1; }
     project=$PWD
     mkdir "$folder/project" && cp -R Info.plist LICENSE Packaging "$folder/project/" || fails "the project is copied"
-    export NAME BUILD="$folder" INSTALLED="$folder/$NAME.saver" INSTALL_DIR="$folder" RECEIPT="$folder/receipt"
+    export NAME FLUSH BUILD="$folder" INSTALLED="$folder/$NAME.saver" INSTALL_DIR="$folder" RECEIPT="$folder/receipt"
     ditto "$SAVER" "$INSTALLED" && receipt_for "$INSTALLED" > "$RECEIPT" || fails "a copy is installed"
     cd "$folder/project" || fails "the copy opens"
     zip="dist/$NAME-$(plutil -extract CFBundleShortVersionString raw Info.plist).zip"

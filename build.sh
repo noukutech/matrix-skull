@@ -8,6 +8,13 @@ set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 cd "$(dirname "$0")"
 
+# Only soak takes an argument. Anything else is a mistake, so say so before doing something.
+[[ $# -le 1 || ( "$1" == soak && $# -eq 2 ) ]] || set -- help
+if [[ ! "${1:-}" =~ ^(build|test|soak|thumbnails|skull|show|install|uninstall|package)$ ]]; then
+    echo "usage: $0 build|test|soak [seconds]|thumbnails|skull|show|install|uninstall|package" >&2
+    exit 2
+fi
+
 NAME=MatrixSkull
 BUNDLE_ID=io.github.noukutech.MatrixSkull
 MIN_MACOS=26.0
@@ -215,26 +222,65 @@ check_installed_is_ours() {
     fi
 }
 
+# A power cut must not undo a step but keep a later one. So what is moved goes to the disk first, and every move before
+# the next one. Not every disk knows F_FULLFSYNC, which also empties the memory of the disk itself.
+FLUSH='
+import ctypes, fcntl, os, sys
+def flush(path):
+    file = os.open(path, os.O_RDONLY)
+    try:
+        try:
+            fcntl.fcntl(file, fcntl.F_FULLFSYNC)
+        except OSError:
+            os.fsync(file)
+    finally:
+        os.close(file)
+def flush_folders_of(*paths):
+    # Too late to fail: the move has happened.
+    for folder in {os.path.dirname(os.path.abspath(path)) for path in paths}:
+        try:
+            flush(folder)
+        except OSError:
+            pass
+'
+
+# Writes a folder and everything in it to the disk.
+persist() {
+    /usr/bin/python3 -I -c "$FLUSH"'
+try:
+    for folder, _, names in os.walk(sys.argv[1], topdown=False):
+        for path in [os.path.join(folder, name) for name in names] + [folder]:
+            if not os.path.islink(path):
+                file = os.open(path, os.O_RDONLY)
+                os.fsync(file)
+                os.close(file)
+    flush(sys.argv[1])
+except OSError as error:
+    sys.exit("Could not write " + sys.argv[1] + " to the disk: " + error.strerror)
+' "$1"
+}
+
 # Moves a bundle and fails if anything is at the destination, even an empty folder; mv and ditto would merge into it.
 # This is renamex_np with RENAME_EXCL, which no command offers. Python comes with the Command Line Tools.
 move_exactly() {
-    /usr/bin/python3 -I -c '
-import ctypes, os, sys
+    /usr/bin/python3 -I -c "$FLUSH"'
 system = ctypes.CDLL(None, use_errno=True)
 if system.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 4) != 0:
     sys.exit("Could not move " + sys.argv[1] + " to " + sys.argv[2] + ": " + os.strerror(ctypes.get_errno()))
+flush_folders_of(sys.argv[1], sys.argv[2])
 ' "$1" "$2"
 }
 
 # Gives a file its final name in one step. Fails if a folder has that name, where mv would move the file into it,
 # and replaces a link instead of following it.
 replace_file() {
-    /usr/bin/python3 -I -c '
-import os, sys
+    /usr/bin/python3 -I -c "$FLUSH"'
 try:
+    flush(sys.argv[1])
     os.rename(sys.argv[1], sys.argv[2])
 except OSError as error:
     sys.exit("Could not move " + sys.argv[1] + " to " + sys.argv[2] + ": " + error.strerror)
+flush_folders_of(sys.argv[1], sys.argv[2])
 ' "$1" "$2"
 }
 
@@ -256,7 +302,7 @@ finish() {
     fi
     # If the new copy is still in place, its waiting receipt is all that knows it. Only the file number counts here:
     # a check of the signature can fail for a moment, and the receipt would be lost for good.
-    [[ "$(stat -f "file %i" "$INSTALLED" 2>/dev/null)" == "$(grep '^file ' "$RECEIPT.new" 2>/dev/null)" ]] || rm -f "$RECEIPT.new"
+    [[ -f "$RECEIPT.new" && ! -L "$RECEIPT.new" && "$(stat -f "file %i" "$INSTALLED" 2>/dev/null)" == "$(grep '^file ' "$RECEIPT.new" 2>/dev/null)" ]] || rm -f "$RECEIPT.new"
     [[ -z "$PENDING" ]] || rm -f "$PENDING"
     [[ -z "$STAGED" ]] || rm -rf "$STAGED"
     [[ -n "$ASIDE" ]] || return 0
@@ -314,6 +360,7 @@ install_saver() {
     # Copy and verify under a hidden name first, so a failed copy never sits at the live path.
     STAGED=$(mktemp -d "$INSTALL_DIR/.$NAME.XXXXXX")
     ditto "$SAVER" "$STAGED/$NAME.saver"
+    persist "$STAGED" || exit 1
     # Into a new file first: writing to a name that others can foresee would follow a link that somebody left there.
     PENDING=$(mktemp "$RECEIPT.XXXXXX")
     receipt_for "$STAGED/$NAME.saver" > "$PENDING"
@@ -376,8 +423,6 @@ package() {
     echo "$packed"
 }
 
-# Only soak takes an argument. Anything else is a mistake, so say so before doing something.
-[[ $# -le 1 || ( "$1" == soak && $# -eq 2 ) ]] || set -- help
 case "${1:-}" in
     build) build ;;
     test) run_tests ;;
@@ -388,5 +433,4 @@ case "${1:-}" in
     install) install_saver ;;
     uninstall) uninstall_saver ;;
     package) package ;;
-    *) echo "usage: $0 build|test|soak [seconds]|thumbnails|skull|show|install|uninstall|package" >&2; exit 2 ;;
 esac

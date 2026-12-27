@@ -43,6 +43,7 @@ enum SkullTests {
         skullFormsHoldsAndLeaves()
         dropsRevealTheSkull()
         lateDisplaysCatchUp()
+        displaysShareTheFont()
         rainIsDimmedOnlyOverTheSkull()
         rainHurriesOnlyWhileForming()
         captionDecodesAndDropsOut()
@@ -239,10 +240,27 @@ enum SkullTests {
             late.step(by: 1.0 / 60, to: scene.time)
             if woken.time < scene.time { woken.step(by: 1.0 / 60, to: scene.time) }
             let cells = light(scene).cells
+            expect(late.skull?.place == scene.skull?.place && late.caption?.font == scene.caption?.font, "at \(time) s all displays show the same")
             for (name, other) in [("new", late), ("woken", woken)] where other.time == scene.time {
                 expect(abs(light(other).cells - cells) < 900, "at \(time) s a \(name) display has \(light(other).cells) cells, not \(cells)")
             }
         }
+    }
+
+    /// The font moves the skull up or down, so displays side by side must not choose for themselves.
+    static func displaysShareTheFont() {
+        var first = makeScene(seed: 1), second = makeScene(seed: 2), fonts = Set<Int>()
+        for appearance in 0..<6 {
+            let time = 60 + 243 * Double(appearance / 3) + 71 * Double(appearance % 3)
+            var late = makeScene(seed: 3)
+            for _ in 0..<2 { first.step(by: 1, to: time); second.step(by: 1, to: time); late.step(by: 1, to: time) }
+            fonts.insert(first.caption?.font ?? -1)
+            for other in [second, late] {
+                expect(first.skull != nil && other.caption?.font == first.caption?.font && other.skull?.place == first.skull?.place
+                    && other.skull?.cells.map(\.lit) == first.skull?.cells.map(\.lit), "displays differ at appearance \(appearance)")
+            }
+        }
+        expect(fonts.count > 2 && !fonts.contains(-1), "fonts should still take turns, but were \(fonts)")
     }
 
     static func rainIsDimmedOnlyOverTheSkull() {

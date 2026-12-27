@@ -126,8 +126,11 @@ final class MatrixSkullView: ScreenSaverView {
     override var hasConfigureSheet: Bool { true }
 
     override var configureSheet: NSWindow? {
-        let panel = OptionsPanel(options: OptionsStore.load())
+        // One for as long as the view lives: the host may ask again while the sheet is open, and buttons do not keep
+        // the panel that they belong to.
+        let panel = panel ?? OptionsPanel()
         self.panel = panel
+        panel.prepare(OptionsStore.load())
         return panel.window
     }
 

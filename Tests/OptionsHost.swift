@@ -6,8 +6,7 @@ import QuartzCore
 import ScreenSaver
 
 extension BundleHost {
-    /// A test hands its name on to the processes that it starts.
-    /// Never the real ones, because the tests remove what they stored.
+    /// Handed on to the processes that a test starts. Never the real ones, because the tests remove what they stored.
     static let optionsName: String = {
         let name = ProcessInfo.processInfo.environment["MATRIXSKULL_OPTIONS_NAME"] ?? "", prefix = "io.github.noukutech.MatrixSkull.test-"
         return name.hasPrefix(prefix) ? name : "\(prefix)\(getpid())"
@@ -76,6 +75,7 @@ extension BundleHost {
             parent.beginSheet(sheet) { _ in hasEnded = true }
             run(for: 0.2)
             change(named)
+            check(view.configureSheet === sheet, "options: asked again, the open sheet stays")
             (named[button] as? NSButton)?.performClick(nil)
             for _ in 0..<30 where !hasEnded { run(for: 0.1) }
             check(hasEnded && !sheet.isVisible, "options: \(button) closes the sheet")
@@ -142,8 +142,8 @@ extension BundleHost {
             let all = controls(in: content).filter { !$0.isHidden }
             for control in all {
                 let title = (control as? NSButton)?.title ?? control.stringValue, needed = control.intrinsicContentSize
-                let frame = control.convert(control.bounds, to: content)
-                check(content.bounds.insetBy(dx: 5, dy: 5).contains(frame), "options \(name): inside the window: \(title) \(frame) in \(content.bounds), \(type(of: control))")
+                let area = control.enclosingScrollView?.documentView ?? content, frame = control.convert(control.bounds, to: area)
+                check(area.bounds.contains(frame), "options \(name): inside the window: \(title) \(frame) in \(area.bounds), \(type(of: control))")
                 if needed.width > 0, control.accessibilityLabel() != "Caption text" {
                     check(control.frame.width >= needed.width - 1 && control.frame.height >= needed.height - 1, "options \(name): not cut off: \(title)")
                 }
@@ -157,7 +157,7 @@ extension BundleHost {
                           "options \(name): nothing overlaps: \(one.stringValue) \(other.stringValue)")
                 }
             }
-            scrollsWhenShort(sheet)
+            scrollsWhenShort(sheet)  // As on a small display, where the options are higher than the window.
             sheet.recalculateKeyViewLoop()
             var reached = Set<NSView>(), next = sheet.initialFirstResponder
             while let view = next, reached.insert(view).inserted { next = view.nextKeyView }

@@ -43,34 +43,34 @@ struct RainScene {
     private(set) var skull: Skull?
     private(set) var caption: Caption?
     private let glyphCount: Int
-    private var seed: UInt64
     private let skullMap: SkullMap?
     private var fonts: FontPicker
     private let captionShapes: [CaptionShape]
     private var captionFont = 0
+    /// Up to which appearance the fonts have been chosen.
+    private var fontAppearance = -1
     private var captionSize = 0.0
     private var captionX = 0.0
     private var captionY = 0.0
     private var captionIsFinished = false
-    /// Decides the order of the styles.
+    /// Decides the order of the styles and fonts, the places and the cells of the skull. All displays share it.
     private var styleSeed: UInt64
     private var allLayers: [Layer]
 
     var layers: [Layer] { hidesRain ? [] : allLayers.filter { $0.rain.columns > 0 } }
     private var hidesRain = false
 
-    /// `captionShapes` has one entry for each font of the caption.
+    /// `captionShapes` has one entry for each font of the caption. `seed` is for the rain, which differs between displays.
     init(
         settings: RainSettings, glyphCount: Int, seed: UInt64, styleSeed: UInt64 = 0, skull: SkullMap? = nil,
         captionShapes: [CaptionShape] = [CaptionShape()]
     ) {
         self.settings = settings
         self.glyphCount = glyphCount
-        self.seed = seed
         skullMap = skull
         self.styleSeed = styleSeed
         self.captionShapes = captionShapes
-        fonts = FontPicker(count: captionShapes.count, seed: seed)
+        fonts = Self.fontPicker(count: captionShapes.count, styleSeed: styleSeed)
         palette = settings.palette(at: 0)
         allLayers = [(0.46, 0.30, 0.75, 0.6), (0.68, 0.55, 0.65, 0.3), (1.0, 1.0, 0.8, 0.0)].enumerated().map {
             let (scale, brightness, density, offset) = $0.element
@@ -183,9 +183,13 @@ struct RainScene {
         guard skull?.appearance != appearance else { return }
         skull = Skull(
             appearance: appearance, style: .style(appearance: appearance, seed: styleSeed, of: settings.skull.styles), settings: settings.skull,
-            map: skullMap, glyphCount: glyphCount, seed: seed &+ UInt64(appearance + 1) &* 0x2545_F491)
+            map: skullMap, glyphCount: glyphCount, seed: styleSeed &+ UInt64(appearance + 1) &* 0x2545_F491)
         // The size of the words depends on their font, so choose it before placing the two.
-        captionFont = fonts.next()
+        // One for each appearance, also those that this display has missed, so that all displays have the same.
+        while fontAppearance < appearance {
+            captionFont = fonts.next()
+            fontAppearance += 1
+        }
         captionIsFinished = false
         placeShow()
     }
@@ -219,14 +223,19 @@ struct RainScene {
         caption?.size = captionSize
     }
 
+    private static func fontPicker(count: Int, styleSeed: UInt64) -> FontPicker {
+        FontPicker(count: count, seed: styleSeed &+ 0x9E37_79B9_7F4A_7C15)
+    }
+
     /// Back to plain rain in the main colour. The rain itself goes on.
     mutating func restartShow(styleSeed: UInt64) {
         time = 0
         palette = settings.palette(at: 0)
         skull = nil
         caption = nil
-        seed = seed &+ 0x9E37_79B9_7F4A_7C15
         self.styleSeed = styleSeed
+        fonts = Self.fontPicker(count: captionShapes.count, styleSeed: styleSeed)
+        fontAppearance = -1
     }
 
     /// For the tests: goes on from a later time without the steps in between.

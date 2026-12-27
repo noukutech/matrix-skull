@@ -82,10 +82,11 @@ Work from a fresh clone of the reviewed commit on `main`.
 
 1. Run `./build.sh test`, `./build.sh install` and `./build.sh package`, all in that clone: `package` packs the installed
    copy and cannot tell which source it was built from.
-2. Try the zip as people get it: download it with a browser in a fresh user account, follow `Install.txt`, choose the
-   saver in System Settings, and install it once over an earlier version.
-3. Tag that commit `v<version>` and make a GitHub release with the zip.
-4. Put the printed SHA-256 into the release notes **and** on the NoukuTech product page. Two places, because someone who
+2. Tag that commit `v<version>` and make a GitHub release with the zip, marked as a pre-release, and the printed SHA-256
+   in its notes.
+3. Try it as people get it: download the zip with a browser in a fresh user account, follow `Install.txt`, choose the saver
+   in System Settings, and install it once over an earlier version. Then take the pre-release mark away.
+4. Put the SHA-256 on the NoukuTech product page as well. Two places, because someone who
    takes over one of them could change the zip and the checksum there together.
 
 Once, when the repository is made: turn on private vulnerability reporting in its security settings, or the link in
