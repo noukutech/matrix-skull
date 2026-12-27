@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 /// Everything about the look that can be tuned. RainOptions sets the part that people can choose.
 struct RainSettings {
     /// 1 is normal; 2 falls twice as fast.

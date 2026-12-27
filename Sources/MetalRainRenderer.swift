@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import CoreGraphics
 import Metal
 import QuartzCore
@@ -28,8 +31,8 @@ final class MetalRainRenderer {
 
     /// Lets the tests make Metal fail. Read each time so that a fault can start and end while running.
     private enum Fault: String, Sendable {
-        case unavailable, slow, drawable, command, dropped, unconfirmed
-        static var current: Fault? { getenv("MATRIXRAIN_METAL_FAULT").flatMap { Fault(rawValue: String(cString: $0)) } }
+        case unavailable, slow, drawable, command, dropped, unconfirmed, swarm, caption
+        static var current: Fault? { TestSwitch.metalFault.flatMap(Fault.init) }
     }
 
     /// Fewer than the buffers, so the CPU never writes to one the GPU is still reading.
@@ -81,6 +84,8 @@ final class MetalRainRenderer {
         }
     }
 
+    /// The source is part of the program and not a file, because the Command Line Tools have no Metal compiler, and
+    /// because nobody can then exchange it.
     nonisolated private static func compile() -> Parts? {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return nil }
         do {
@@ -104,7 +109,7 @@ final class MetalRainRenderer {
                 // The caption lets the picture behind it shine through its letters: result = light + behind * keep.
                 caption: try pipeline("captionVertex", "captionFragment", behind: .source1Color)))
         } catch {
-            Logger(subsystem: "local.hobby.MatrixRain", category: "Metal")
+            Logger(subsystem: "io.github.noukutech.MatrixSkull", category: "Metal")
                 .error("Falling back to Core Text: \(error.localizedDescription, privacy: .public)")
             return nil
         }
@@ -182,6 +187,7 @@ final class MetalRainRenderer {
         }
     }
 
+    #if TEST_HOOKS
     /// Draws one frame to an image and waits for it. For the test host only: a stuck GPU would block the caller.
     func image(of scene: RainScene, scale: Double) -> CGImage? {
         let width = Int((scene.width * scale).rounded()), height = Int((scene.height * scale).rounded())
@@ -214,6 +220,7 @@ final class MetalRainRenderer {
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
         )
     }
+    #endif
 
     /// Uses a reusable buffer slot for frames, or a temporary buffer when `bufferSlot` is nil.
     private func encode(
@@ -284,9 +291,10 @@ final class MetalRainRenderer {
                 drawSkull(pipelines.swarm, count: skull.particles.count)
             }
         }
-        drawCaption(of: scene, scale: scale, viewport: viewport, with: encoder)
+        let isComplete = drawCaption(of: scene, scale: scale, viewport: viewport, with: encoder)
         encoder.endEncoding()
-        return commands
+        // Without memory for everything there is no frame at all. Then Core Text takes over, which draws the whole scene.
+        return isComplete ? commands : nil
     }
 
     /// Loads what the skull needs when it comes, and lets go of it when it leaves.
@@ -316,27 +324,29 @@ final class MetalRainRenderer {
         if skull.particles.isEmpty {
             swarm = nil
         } else if swarm?.seed != skull.seed {
-            swarm = device.makeBuffer(
+            swarm = Fault.current == .swarm ? nil : device.makeBuffer(
                 bytes: skull.particles, length: skull.particles.count * MemoryLayout<SkullParticle>.stride
             ).map { (skull.seed, $0) }
         }
-        return skullMaps != nil
+        return skullMaps != nil && (swarm != nil || skull.particles.isEmpty)
     }
 
+    /// Last, because it darkens what is behind it. False if there is a caption but no memory for it.
     private func drawCaption(
         of scene: RainScene, scale: Double, viewport: SIMD2<Float>, with encoder: MTLRenderCommandEncoder
-    ) {
+    ) -> Bool {
         guard let caption = scene.caption, let skull = scene.skull, let atlas = atlases.last,
-              let raster = captions.raster(for: caption, scale: scale)
+              CaptionRaster.canShow(caption, scale: scale)
         else {
             captionTextures = nil
-            return
+            return true
         }
+        guard let raster = captions.raster(for: caption, scale: scale) else { return false }
         if captionTextures?.raster !== raster {
             // Always new textures, because the GPU may still be reading the old ones.
-            captionTextures = raster.makeTextures(device: device).map { (raster, $0) }
+            captionTextures = Fault.current == .caption ? nil : raster.makeTextures(device: device).map { (raster, $0) }
         }
-        guard let textures = captionTextures?.textures else { return }
+        guard let textures = captionTextures?.textures else { return false }
         let ticks = (scene.time * 1.5).rounded(.down)
         // On whole pixels the letters are sharpest, but if they move, they must not jump from pixel to pixel.
         func placed(_ value: Double) -> Float { Float(scene.settings.protection == nil ? value.rounded() : value) }
@@ -357,6 +367,7 @@ final class MetalRainRenderer {
         encoder.setFragmentTexture(atlas.texture, index: 0)
         encoder.setFragmentTextures(textures, range: 1..<4)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        return true
     }
 
     private func updateAtlases(cells: [Double], scale: Double) -> Bool {
@@ -371,6 +382,7 @@ final class MetalRainRenderer {
         return true
     }
 
+    /// Makes a new buffer only when the size changes. A frame that is still being drawn keeps the old one alive.
     private func frameBuffer(slot: Int?, length: Int) -> MTLBuffer? {
         if let slot, let buffer = buffers[slot], buffer.length == length { return buffer }
         let buffer = device.makeBuffer(length: max(256, length), options: .storageModeShared)

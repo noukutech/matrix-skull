@@ -1,10 +1,13 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // The colour cycle and the skull show. Run by RainSimulationTests.
 import Foundation
 
 @MainActor
 enum SkullTests {
     static let settings = RainSettings.standard
-    static let map = SkullMap(contentsOf: URL(fileURLWithPath: "Resources/skull.map"))
+    static let map = BundledFiles.read("skull.map", in: URL(fileURLWithPath: "Resources")).flatMap(SkullMap.init(data:))
 
     static func expect(_ condition: Bool, _ message: String, line: Int = #line) {
         RainSimulationTests.expect(condition, message, line: line)
@@ -39,6 +42,8 @@ enum SkullTests {
         mapTurns()
         skullFormsHoldsAndLeaves()
         dropsRevealTheSkull()
+        lateDisplaysCatchUp()
+        displaysShareTheFont()
         rainIsDimmedOnlyOverTheSkull()
         rainHurriesOnlyWhileForming()
         captionDecodesAndDropsOut()
@@ -224,6 +229,38 @@ enum SkullTests {
         var after = 0
         scene.skull.map(SkullPicture.init)?.forEachLitCell { _, _, _, flash in if flash > 0.3 { after += 1 } }
         expect(after == 0, "flashes should be brief")
+    }
+
+    /// Held, the skull has some 6000 cells. A display that is connected, or wakes, while the drops are at work shows the same stage as the others.
+    static func lateDisplaysCatchUp() {
+        for time in [54.5, 57, 58.5, 91, 93] {
+            var scene = makeScene(), woken = makeScene(seed: 9), late = makeScene(seed: 7)
+            skip(&woken, to: 56)
+            skip(&scene, to: time)
+            late.step(by: 1.0 / 60, to: scene.time)
+            if woken.time < scene.time { woken.step(by: 1.0 / 60, to: scene.time) }
+            let cells = light(scene).cells
+            expect(late.skull?.place == scene.skull?.place && late.caption?.font == scene.caption?.font, "at \(time) s all displays show the same")
+            for (name, other) in [("new", late), ("woken", woken)] where other.time == scene.time {
+                expect(abs(light(other).cells - cells) < 900, "at \(time) s a \(name) display has \(light(other).cells) cells, not \(cells)")
+            }
+        }
+    }
+
+    /// The font moves the skull up or down, so displays side by side must not choose for themselves.
+    static func displaysShareTheFont() {
+        var first = makeScene(seed: 1), second = makeScene(seed: 2), fonts = Set<Int>()
+        for appearance in 0..<6 {
+            let time = 60 + 243 * Double(appearance / 3) + 71 * Double(appearance % 3)
+            var late = makeScene(seed: 3)
+            for _ in 0..<2 { first.step(by: 1, to: time); second.step(by: 1, to: time); late.step(by: 1, to: time) }
+            fonts.insert(first.caption?.font ?? -1)
+            for other in [second, late] {
+                expect(first.skull != nil && other.caption?.font == first.caption?.font && other.skull?.place == first.skull?.place
+                    && other.skull?.cells.map(\.lit) == first.skull?.cells.map(\.lit), "displays differ at appearance \(appearance)")
+            }
+        }
+        expect(fonts.count > 2 && !fonts.contains(-1), "fonts should still take turns, but were \(fonts)")
     }
 
     static func rainIsDimmedOnlyOverTheSkull() {

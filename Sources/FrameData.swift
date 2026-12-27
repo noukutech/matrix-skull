@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import Metal
 
 /// What the shaders need to know about one sheet of characters. The layouts here must match RainShaders.

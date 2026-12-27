@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // Renders the skull that the characters form, as brightness maps seen from several angles.
 //   BakeSkull <output file>
 // The saver blends between the maps, because marching rays every frame would be far too slow.

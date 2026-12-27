@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 /// The colours of one moment. Rain, skull and caption all use the same ones.
 struct Palette: Equatable {
     var trail: SIMD3<Float>

@@ -1,10 +1,13 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import QuartzCore
 import ScreenSaver
 import os
 
 /// The bundle's principal class. The explicit Objective-C name must match NSPrincipalClass in Info.plist.
-@objc(MatrixRainView)
-final class MatrixRainView: ScreenSaverView {
+@objc(MatrixSkullView)
+final class MatrixSkullView: ScreenSaverView {
     private static let fullScreenFrameRate = 60.0
     private static let previewFrameRate = 30.0
     /// How long to wait before trying Metal again after it failed.
@@ -15,43 +18,45 @@ final class MatrixRainView: ScreenSaverView {
     /// An unproven or stalled Metal layer must not cover the Core Text picture, so it is all but invisible.
     /// Not fully, because the display confirms no frames of an invisible layer.
     private static let unprovenOpacity: Float = 0.01
-    private static let log = Logger(subsystem: "local.hobby.MatrixRain", category: "View")
+    private static let log = Logger(subsystem: "io.github.noukutech.MatrixSkull", category: "View")
 
-    private static let views = NSHashTable<MatrixRainView>.weakObjects()
+    private static let views = NSHashTable<MatrixSkullView>.weakObjects()
     /// A fixed seed lets the tests compare pictures.
-    private static let testSeed = ProcessInfo.processInfo.environment["MATRIXRAIN_SEED"].flatMap(UInt64.init)
+    private static let testSeed = TestSwitch.seed.flatMap(UInt64.init)
 
     private static func newShow() -> Show { Show(styleSeed: testSeed ?? .random(in: .min ... .max)) }
 
     private let glyphSet = GlyphSet.standard
-    private var show = newShow()
+    var show = newShow()
     /// When this view was started, and when anybody could last see it since then.
     private var started = -Double.infinity
     private var lastSeen = -Double.infinity
+    private var hiddenSince: TimeInterval?
     /// Whether Core Text's last picture is still there.
     private var hasPicture = false
-    private var captions: CaptionPainter
+    var captions: CaptionPainter
     private var options: RainOptions
     /// macOS may lose the announcement of a change, so look now and then.
     private var nextOptionsCheck = 0.0
+    private var lastOptionsCheck = -Double.infinity
     private var panel: OptionsPanel?
     /// Whether the displays are asleep, and since when they seem to be awake although nobody said so.
     private var isAsleep = false
     private var awakeSince: TimeInterval?
     private var asleepSince = -Double.infinity
-    private var scene: RainScene
-    private var metal: MetalRainRenderer?
+    var scene: RainScene
+    var metal: MetalRainRenderer?
     /// Whether the picture on screen comes from Metal; until its first frame arrives it comes from Core Text.
-    private var showsMetal = false
+    var showsMetal = false
     private var isSettingUpMetal = false
     private var framesSeen = 0
     private var attemptsSinceFrame = 0
-    // Totals for the test host.
-    private var fallbackFrames = 0
-    private var earlierFrames = 0
-    private var earlierGPUSeconds = 0.0
-    private var picturesTaken = 0
-    private var paints = 0
+    // Totals for the test host. Those and what else is not private here is used by TestHooks.swift.
+    var fallbackFrames = 0
+    var earlierFrames = 0
+    var earlierGPUSeconds = 0.0
+    var picturesTaken = 0
+    var paints = 0
     /// What was last written to the log about the renderer, and when that stopped being true.
     private var loggedRenderer: String?
     private var rendererChange: TimeInterval?
@@ -64,8 +69,8 @@ final class MatrixRainView: ScreenSaverView {
 
     /// What the bundle brings along. A damaged bundle only loses the skull or the special fonts.
     private static func makeScene(_ options: RainOptions, styleSeed: UInt64) -> (RainScene, CaptionPainter) {
-        let resources = Bundle(for: MatrixRainView.self).resourceURL
-        let skull = resources.flatMap { SkullMap(contentsOf: $0.appendingPathComponent("skull.map")) }
+        let resources = Bundle(for: MatrixSkullView.self).resourceURL
+        let skull = resources.flatMap { BundledFiles.read("skull.map", in: $0).flatMap(SkullMap.init(data:)) }
         if skull == nil { log.error("The skull map is missing or damaged") }
         var settings = options.settings
         let fonts = CaptionFonts(directory: resources?.appendingPathComponent("Fonts"), text: settings.skull.caption)
@@ -122,17 +127,31 @@ final class MatrixRainView: ScreenSaverView {
     override var hasConfigureSheet: Bool { true }
 
     override var configureSheet: NSWindow? {
-        let panel = OptionsPanel(options: OptionsStore.load())
+        // One for as long as the view lives: the host may ask again while the sheet is open, and buttons do not keep
+        // the panel that they belong to.
+        let panel = panel ?? OptionsPanel()
         self.panel = panel
+        panel.prepare(OptionsStore.load())
         return panel.window
     }
 
     /// A view that nobody sees reads the options when it starts again or wakes.
-    @objc private func optionsChanged(_ notification: Notification) { if !isStopped, !isAsleep { applyOptions() } }
+    /// Any program can send this message, and as often as it likes, but reading options and making a scene take time.
+    /// So follow it at most once a second; the next frame after that second catches up with the last change.
+    @objc private func optionsChanged(_ notification: Notification) {
+        guard !isStopped, !isAsleep else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastOptionsCheck >= 1 else {
+            nextOptionsCheck = min(nextOptionsCheck, lastOptionsCheck + 1)
+            return
+        }
+        applyOptions()
+    }
 
     /// Starts the show again if the options are not the ones it was made with.
     private func applyOptions() {
-        nextOptionsCheck = ProcessInfo.processInfo.systemUptime + 10
+        lastOptionsCheck = ProcessInfo.processInfo.systemUptime
+        nextOptionsCheck = lastOptionsCheck + 10
         let stored = OptionsStore.load()
         guard stored != options else { return }
         options = stored
@@ -194,7 +213,7 @@ final class MatrixRainView: ScreenSaverView {
         }
         isStopped = false
         updateSleep()
-        (awakeSince, lastSeen, started) = (nil, -.infinity, ProcessInfo.processInfo.systemUptime)
+        (awakeSince, hiddenSince, lastSeen, started) = (nil, nil, -.infinity, ProcessInfo.processInfo.systemUptime)
         resumesWhenAttached = false
         lastFrame = nil
         limiter = FrameLimiter()
@@ -209,7 +228,7 @@ final class MatrixRainView: ScreenSaverView {
     }
 
     /// Whether another full-size view shows the same on another display.
-    private func belongsTogether(with other: MatrixRainView) -> Bool {
+    private func belongsTogether(with other: MatrixSkullView) -> Bool {
         guard other !== self, other.isAnimating, !other.isStopped, !other.isSmallerThanScreen, other.options == options
         else { return false }
         if let display = displayID, display == other.displayID { return false }
@@ -229,9 +248,19 @@ final class MatrixRainView: ScreenSaverView {
     }
 
     /// Not known before the window is on a display.
-    private var displayID: CGDirectDisplayID? { testDisplay?.uint32Value ?? Displays.number(under: window) }
+    var displayID: CGDirectDisplayID? {
+        #if TEST_HOOKS
+        if let testDisplay { return testDisplay.uint32Value }
+        #endif
+        return Displays.number(under: window)
+    }
 
-    private var displaySleeps: Bool { testDisplaySleeps?.boolValue ?? Displays.sleeps(Displays.number(under: window)) }
+    private var displaySleeps: Bool {
+        #if TEST_HOOKS
+        if let testDisplaySleeps { return testDisplaySleeps.boolValue }
+        #endif
+        return Displays.sleeps(Displays.number(under: window))
+    }
 
     override func stopAnimation() {
         isStopped = true
@@ -263,14 +292,19 @@ final class MatrixRainView: ScreenSaverView {
         }
     }
 
+    /// Any program of the same user can send this too and so freeze the picture until the saver starts again. That is
+    /// accepted: macOS does not say who sent it, and in the real host a full-screen window always counts as hidden, so
+    /// nothing tells a false message from a true one. Going on after a true one would draw unseen for hours.
     @objc private func screenSaverWillStop(_ notification: Notification) {
         // The preview in System Settings also hears this when the full-screen saver ends; it must keep going.
         if !isSmallerThanScreen { stopAnimation() }
     }
 
     /// Tells a preview from the real saver by its current size, because isPreview can be wrong.
-    private var isSmallerThanScreen: Bool {
+    var isSmallerThanScreen: Bool {
+        #if TEST_HOOKS
         guard !isAlwaysFullScreen else { return false }
+        #endif
         let screens = (window?.screen.map { [$0] } ?? NSScreen.screens).map(\.frame.size)
         return !screens.isEmpty && screens.allSatisfy {
             bounds.width < $0.width / 2 && bounds.height < $0.height / 2
@@ -304,12 +338,14 @@ final class MatrixRainView: ScreenSaverView {
         logRenderer(now: now)
     }
 
-    private var isVisible: Bool { window?.occlusionState.contains(.visible) == true }
+    private var isVisible: Bool { window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor }
 
     /// The host may dismiss a view without stopping it. One that could be seen before then rests and frees its video memory.
     private func isLongHidden(now: TimeInterval) -> Bool {
         if isVisible { lastSeen = now }
-        guard lastSeen > -.infinity, now - lastSeen > 5 else { return false }
+        // A view that is hidden itself needs no proof that its display tells what can be seen.
+        hiddenSince = isHiddenOrHasHiddenAncestor ? hiddenSince ?? now : nil
+        guard lastSeen > -.infinity && now - lastSeen > 5 || now - (hiddenSince ?? now) > 5 else { return false }
         if metal != nil { tearDownMetal() }
         lastFrame = nil
         return true
@@ -441,57 +477,12 @@ final class MatrixRainView: ScreenSaverView {
 
     // MARK: - For the test host
 
+    #if TEST_HOOKS
     /// Lets the test host measure a full-screen view of a fixed size on a screen that is much larger.
     @objc var isAlwaysFullScreen = false
     /// Pretends that the view is on another display.
     @objc var testDisplay: NSNumber?
     /// Pretends that its display sleeps or is awake.
     @objc var testDisplaySleeps: NSNumber?
-
-    /// The current frame as Metal draws it, or nil if Metal is not running.
-    @objc(metalPictureWithScale:) func metalPicture(scale: NSNumber) -> NSBitmapImageRep? {
-        picturesTaken += 1
-        return metal?.image(of: scene, scale: scale.doubleValue).map { NSBitmapImageRep(cgImage: $0) }
-    }
-
-    /// Lets the show run ahead without drawing it.
-    @objc(skipToTime:) func skip(to time: NSNumber) {
-        scene.showsSkull = !isSmallerThanScreen
-        scene.resize(width: bounds.width, height: bounds.height)
-        while scene.time < time.doubleValue { scene.step(by: 1.0 / 30) }
-        // Alone, so that other views of the test do not run ahead as well.
-        show = Show(styleSeed: show.styleSeed, time: scene.time)
-    }
-
-    @objc var captionText: String { captions.fonts.text }
-    @objc func removeCaption() { scene.removeCaption() }
-    @objc func removeRain() { scene.removeRain() }
-
-    /// Which renderer is running and what it has done.
-    @objc var renderStatistics: [String: Double] {
-        var result = [
-            "usesMetal": 0, "showsMetal": showsMetal ? 1 : 0, "fallbackFrames": Double(fallbackFrames),
-            "frames": Double(earlierFrames), "gpuSeconds": earlierGPUSeconds, "pictures": Double(picturesTaken), "paints": Double(paints),
-            "time": scene.time, "display": Double(displayID ?? 0), "showsSkull": scene.skull == nil ? 0 : 1,
-            "bundledFonts": Double(captions.fonts.bundledCount),
-        ]
-        if let skull = scene.skull {
-            result["style"] = Double(skull.style.rawValue)
-            result["skullCellPoints"] = skull.place.cellHeight
-            result["skullX"] = skull.place.areaX
-            result["skullY"] = skull.place.areaY
-        }
-        if let caption = scene.caption { result["font"] = Double(caption.font) }
-        result["captionLetters"] = Double(scene.caption?.slots.count ?? 0)
-        if let metal {
-            let statistics = metal.statistics.withLock { $0 }
-            result["usesMetal"] = 1
-            result["frames"] = Double(earlierFrames + statistics.framesPresented)
-            result["framesOnScreen"] = Double(statistics.framesOnScreen)
-            result["gpuSeconds"] = earlierGPUSeconds + statistics.gpuSeconds
-            result["pixelsWide"] = Double(metal.drawnPixelsWide)
-            result["cellPixels"] = metal.drawnCellPixels
-        }
-        return result
-    }
+    #endif
 }

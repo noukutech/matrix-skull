@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import AppKit
 
 /// The sheet behind the Options button in System Settings.
@@ -21,10 +24,19 @@ final class OptionsPanel: NSObject {
 
     private let failure = NSTextField(labelWithString: "⚠️ Could not be saved")
 
-    init(options: RainOptions) {
+    override init() {
         super.init()
         build()
-        show(options)
+    }
+
+    /// Shows what is stored now. While the sheet is open it stays as it is, with what was changed in it.
+    func prepare(_ options: @autoclosure () -> RainOptions) {
+        guard !window.isVisible, window.sheetParent == nil else { return }
+        show(options())
+        failure.isHidden = true
+        fitDisplay()
+        window.makeFirstResponder(speed)
+        speed.scrollToVisible(speed.bounds)
     }
 
     private nonisolated static func duration(_ seconds: Int) -> String {
@@ -93,14 +105,18 @@ final class OptionsPanel: NSObject {
             button.action = #selector(updateControls)
         }
         failure.isHidden = true
-        window.title = "Matrix Rain Options"
+        window.title = "Matrix Skull Options"
         window.isReleasedWhenClosed = false
         window.contentView = all
-        // Leaves room for the title bar above the sheet.
-        let room = max(300, (NSScreen.main?.visibleFrame.height ?? 800) - 60)
-        window.setContentSize(NSSize(width: all.fittingSize.width, height: min(all.fittingSize.height, room)))
         window.initialFirstResponder = speed
         window.autorecalculatesKeyViewLoop = true
+    }
+
+    private func fitDisplay() {
+        guard let size = window.contentView?.fittingSize else { return }
+        // Leaves room for the title bar above the sheet.
+        let room = max(300, (NSScreen.main?.visibleFrame.height ?? 800) - 60)
+        window.setContentSize(NSSize(width: size.width, height: min(size.height, room)))
     }
 
     /// Space for the ring around the control that has the keyboard.

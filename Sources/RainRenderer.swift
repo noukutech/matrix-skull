@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import CoreGraphics
 import CoreText
 
@@ -71,7 +74,19 @@ struct RainRenderer {
     /// Adds the letters to the rain instead of covering it, so that the drops shine through as they pass.
     private func draw(_ caption: Caption, palette: Palette, in context: CGContext, bounds: CGRect) {
         let scale = Double(abs(context.convertToDeviceSpace(CGSize(width: 1, height: 1)).width))
-        guard let raster = captions.raster(for: caption, scale: scale), let masks = raster.masks else { return }
+        guard CaptionRaster.canShow(caption, scale: scale) else { return }
+        guard let raster = captions.raster(for: caption, scale: scale), let masks = raster.masks else {
+            // No memory for the pictures. The words without their glow need none.
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.setBlendMode(.plusLighter)
+            let center = CGPoint(x: bounds.minX + caption.centerX, y: bounds.maxY - caption.centerY)
+            let color = (palette.trail + (SIMD3(repeating: 1) - palette.trail) * 0.34) * 0.72 * Float(caption.light)
+            CaptionRaster.drawLetters(caption, fonts: captions.fonts, size: caption.size, center: center, in: context) {
+                Self.color(color * Float($0))
+            }
+            return
+        }
         let size = CGSize(width: Double(raster.width) / scale, height: Double(raster.height) / scale)
         let frame = CGRect(
             x: bounds.minX + caption.centerX - size.width / 2, y: bounds.maxY - caption.centerY - size.height / 2,

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // What the options panel stores, and what the show makes of it. Run by RainSimulationTests.
 import Foundation
 
@@ -16,6 +19,7 @@ enum OptionsTests {
         fewerStylesTakeTurns()
         nothingToShow()
         everyChoiceIsSafe()
+        BundledFilesTests.run()
     }
 
     static func defaultsAreTheStandardLook() {
@@ -24,6 +28,8 @@ enum OptionsTests {
         ours.protection = nil
         let standard = RainSettings.standard
         expect(String(describing: ours) == String(describing: standard), "\(ours) should be \(standard)")
+        // A list that is longer than there are styles did not come from the panel. It may be endless, so it is not even read.
+        expect(RainOptions(stored: ["version": 1, "styles": Array(repeating: "swarm", count: 1000)]).styles == RainOptions().styles, "an endless list of styles is refused")
         expect(RainOptions(stored: nil) == RainOptions() && RainOptions(stored: [:]) == RainOptions(), "nothing stored means the defaults")
     }
 

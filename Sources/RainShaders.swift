@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 /// Metal source, compiled when the saver starts because the offline compiler comes only with full Xcode.
 /// The structures must match RainSimulation.PackedDrop, Skull.Cell, SkullRow, SkullParticle and those in FrameData.swift.
 let rainShaderSource = """

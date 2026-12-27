@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import Darwin
 
 /// Where the skull is in a view, in points from the top left.
@@ -64,6 +67,8 @@ struct Skull {
     /// Whether characters fall when they go, instead of only fading.
     var falls: Bool { style == .swarm }
 
+    /// Decides for every cell when it lights up and goes out. All of it follows from the seed and nothing else, so that
+    /// several displays show the same skull.
     init(appearance: Int, style: SkullStyle, settings: SkullSettings, map: SkullMap, glyphCount: Int, seed: UInt64) {
         self.appearance = appearance
         self.seed = seed
@@ -95,6 +100,7 @@ struct Skull {
         if style == .swarm { makeParticles() }
     }
 
+    /// Characters that fly to random places of the skull. Places where the map is dark get none, so fewer may be made than tried.
     private mutating func makeParticles() {
         let view = map.view(yaw: 0), box = map.silhouette
         let first = SIMD2(box.left * Double(SkullMap.gridColumns), box.top * Self.rowsInMap)
@@ -124,6 +130,7 @@ struct Skull {
         }
     }
 
+    /// `time` is that of the show and sets the pose; `seconds` only changes characters. So a skipped frame never shifts the skull.
     mutating func step(by seconds: Double, phase: SkullSettings.Phase, time: Double) {
         yaw = settings.turn * sine(time * settings.turnSpeed)
         now = Float(settings.elapsed(in: phase))
@@ -189,6 +196,7 @@ struct SkullPicture {
         if skull.falls {
             let e = min(1, gone / 1.7)
             level *= 1 - e * e * (3 - 2 * e)
+            // Rows fallen after `gone` seconds, faster and faster. RainShaders has the same numbers; change both.
             fall = gone * gone * 34
         } else {
             level *= max(0, 1 - gone / 0.35)

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import QuartzCore
 import ScreenSaver
 
@@ -5,6 +8,7 @@ import ScreenSaver
 extension BundleHost {
     static func layout(_ viewClass: ScreenSaverView.Type) {
         dropsTheHiddenPicture(viewClass)
+        incompleteFramesAreNotShown(viewClass)
         displaysAgreeOnTheStyle(viewClass)
         lateDisplayJoins(viewClass)
         habits(viewClass)
@@ -333,6 +337,45 @@ extension BundleHost {
         withExtendedLifetime(window) { view.stopAnimation() }
     }
 
+    /// A frame without its caption or its swarm is worse than none: Core Text has to take over, and Metal comes back.
+    static func incompleteFramesAreNotShown(_ viewClass: ScreenSaverView.Type) {
+        store(["firstSkull": 20, "styles": ["swarm"], "caption": "Hi"])
+        for (fault, time) in [("swarm", 15.0), ("caption", 26), ("raster", 26)] {
+            // Large enough for a caption, and beside the windows of the other tests.
+            let (view, window) = startedView(viewClass, size: NSSize(width: 100, height: 100))
+            window.setFrameOrigin(NSPoint(x: 600, y: 0))
+            window.ignoresMouseEvents = true
+            window.orderFrontRegardless()
+            // Without a frame from Metal on the screen first, there would be nothing to take over from.
+            let earlier = statistics(view)["framesOnScreen", default: 0]
+            for _ in 0..<50 where statistics(view)["framesOnScreen", default: 0] <= earlier || statistics(view)["showsMetal"] != 1 { run(for: 0.1) }
+            check(statistics(view)["framesOnScreen", default: 0] > earlier && statistics(view)["showsMetal"] == 1, "\(fault) without memory: Metal draws before")
+            setenv("MATRIXSKULL_METAL_FAULT", fault, 1)
+            skip(view, to: time)
+            for _ in 0..<20 where statistics(view)["showsMetal"] == 1 { run(for: 0.1) }
+            check(statistics(view)["showsMetal"] == 0 && statistics(view)["showsSkull"] == 1, "\(fault) without memory: Core Text takes over")
+            if fault != "swarm" {
+                view.perform(NSSelectorFromString("removeRain"))
+                let both = capture(view)
+                view.perform(NSSelectorFromString("removeCaption"))
+                check(pixels(both) != pixels(capture(view)), "\(fault) without memory: the caption is still drawn")
+            }
+            unsetenv("MATRIXSKULL_METAL_FAULT")
+            for _ in 0..<30 where statistics(view)["showsMetal"] != 1 { run(for: 0.1) }
+            check(statistics(view)["showsMetal"] == 1, "\(fault) without memory: Metal returns afterwards")
+            window.orderOut(nil)
+            view.stopAnimation()
+        }
+        store(nil)
+    }
+
+    /// Of an option that scrolls, the buttons below can only meet the part that shows.
+    static func shown(_ control: NSControl, beside other: NSControl, in content: NSView) -> NSRect {
+        let frame = control.convert(control.bounds, to: content).insetBy(dx: 2, dy: 2)
+        guard let clip = control.enclosingScrollView?.contentView, other.enclosingScrollView == nil else { return frame }
+        return frame.intersection(clip.convert(clip.bounds, to: content))
+    }
+
     private static func blocks(_ image: NSBitmapImageRep) -> [Double] {
         (0..<36).flatMap { y in
             (0..<64).map { x in
@@ -372,11 +415,11 @@ extension BundleHost {
             let observation = metal.observe(\.opacity) { metal, _ in
                 if metal.opacity < 1, watched.wasReady == nil { watched.wasReady = watched.picture.contents != nil }
             }
-            if name == "Metal stuck" { setenv("MATRIXRAIN_METAL_FAULT", "dropped", 1) } else { window.orderOut(nil) }
+            if name == "Metal stuck" { setenv("MATRIXSKULL_METAL_FAULT", "dropped", 1) } else { window.orderOut(nil) }
             run(for: 1)
             observation.invalidate()
             check(watched.wasReady == true, "memory: the picture is back before Metal fades, \(name)")
-            unsetenv("MATRIXRAIN_METAL_FAULT")
+            unsetenv("MATRIXSKULL_METAL_FAULT")
             window.orderFrontRegardless()
             run(for: 2)
         }

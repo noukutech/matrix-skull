@@ -1,12 +1,14 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // The options panel, what its values change, and what happens when displays sleep, come and go.
 import QuartzCore
 import ScreenSaver
 
 extension BundleHost {
-    /// A test hands its name on to the processes that it starts.
-    /// Never the real ones, because the tests remove what they stored.
+    /// Handed on to the processes that a test starts. Never the real ones, because the tests remove what they stored.
     static let optionsName: String = {
-        let name = ProcessInfo.processInfo.environment["MATRIXRAIN_OPTIONS_NAME"] ?? "", prefix = "local.hobby.MatrixRain.test-"
+        let name = ProcessInfo.processInfo.environment["MATRIXSKULL_OPTIONS_NAME"] ?? "", prefix = "io.github.noukutech.MatrixSkull.test-"
         return name.hasPrefix(prefix) ? name : "\(prefix)\(getpid())"
     }()
     /// Kept, because a value that was set is lost with the object unless that same object has synchronized.
@@ -28,7 +30,8 @@ extension BundleHost {
         guard tells else { return }
         DistributedNotificationCenter.default().postNotificationName(
             Notification.Name("\(optionsName).optionsChanged"), object: nil, deliverImmediately: true)
-        run(for: 0.3)
+        // A view follows announcements only once a second.
+        run(for: 1.2)
     }
 
     static func options(_ viewClass: ScreenSaverView.Type, output: URL) throws {
@@ -39,7 +42,7 @@ extension BundleHost {
         unsaved.arguments = [CommandLine.arguments[1], "nosave", output.path]
         // Too long for the name of a file, so macOS cannot write it.
         unsaved.environment = ProcessInfo.processInfo.environment.merging(
-            ["MATRIXRAIN_OPTIONS_NAME": "\(optionsName)-" + String(repeating: "x", count: 300)]) { $1 }
+            ["MATRIXSKULL_OPTIONS_NAME": "\(optionsName)-" + String(repeating: "x", count: 300)]) { $1 }
         try unsaved.run()
         unsaved.waitUntilExit()
         check(unsaved.terminationStatus == 0, "options: a failed save is not hidden")
@@ -72,6 +75,7 @@ extension BundleHost {
             parent.beginSheet(sheet) { _ in hasEnded = true }
             run(for: 0.2)
             change(named)
+            check(view.configureSheet === sheet, "options: asked again, the open sheet stays")
             (named[button] as? NSButton)?.performClick(nil)
             for _ in 0..<30 where !hasEnded { run(for: 0.1) }
             check(hasEnded && !sheet.isVisible, "options: \(button) closes the sheet")
@@ -99,6 +103,7 @@ extension BundleHost {
         }
         defaults.synchronize()
         check((defaults.dictionary(forKey: "options")?["caption"] as? String) == "Wake up", "options: stored for this screen saver")
+        run(for: 1.2)
         for _ in 0..<50 where !hasExpectedRenderer(view) { run(for: 0.1) }
         check(light().x > light().y * 2, "options: OK changes the running rain, \(light())")
         check(statistics(view)["time", default: 99] < 10, "options: the show starts again")
@@ -116,11 +121,13 @@ extension BundleHost {
         use("Cancel") {
             check($0["Caption text"]?.stringValue == "" && ($0["Show a caption below the skull"] as? NSButton)?.state == .off, "options: erased words stay erased")
         }
+        run(for: 1.2)
         skip(view, to: 24)
         check(statistics(view)["showsSkull"] == 1 && statistics(view)["captionLetters"] == 0, "options: blank text means no caption")
         use("OK") { ($0["Reset to Defaults"] as? NSButton)?.performClick(nil) }
         defaults.synchronize()
         check(defaults.object(forKey: "options") == nil, "options: the defaults are not stored")
+        run(for: 1.2)
         for _ in 0..<50 where !hasExpectedRenderer(view) { run(for: 0.1) }
         check(light().y > light().x * 2, "options: back to green")
         withExtendedLifetime(viewWindow) { view.stopAnimation() }
@@ -135,22 +142,20 @@ extension BundleHost {
             let all = controls(in: content).filter { !$0.isHidden }
             for control in all {
                 let title = (control as? NSButton)?.title ?? control.stringValue, needed = control.intrinsicContentSize
-                let frame = control.convert(control.bounds, to: content)
-                check(content.bounds.insetBy(dx: 5, dy: 5).contains(frame), "options \(name): inside the window: \(title) \(frame) in \(content.bounds), \(type(of: control))")
+                let area = control.enclosingScrollView?.documentView ?? content, frame = control.convert(control.bounds, to: area)
+                check(area.bounds.contains(frame), "options \(name): inside the window: \(title) \(frame) in \(area.bounds), \(type(of: control))")
                 if needed.width > 0, control.accessibilityLabel() != "Caption text" {
                     check(control.frame.width >= needed.width - 1 && control.frame.height >= needed.height - 1, "options \(name): not cut off: \(title)")
                 }
-                if !(control is NSTextField) || (control as? NSTextField)?.isEditable == true {
-                    check(control.accessibilityLabel()?.isEmpty == false || !title.isEmpty, "options \(name): has a name: \(title)")
-                }
+                let isLabel = (control as? NSTextField)?.isEditable == false
+                check(isLabel || control.accessibilityLabel()?.isEmpty == false || !title.isEmpty, "options \(name): has a name: \(title)")
             }
             for (index, one) in all.enumerated() {
                 for other in all[(index + 1)...] where !one.isDescendant(of: other) && !other.isDescendant(of: one) {
-                    check(!one.convert(one.bounds, to: content).insetBy(dx: 2, dy: 2).intersects(other.convert(other.bounds, to: content).insetBy(dx: 2, dy: 2)),
-                          "options \(name): nothing overlaps: \(one.stringValue) \(other.stringValue)")
+                    check(!shown(one, beside: other, in: content).intersects(shown(other, beside: one, in: content)), "options \(name): nothing overlaps: \(one.stringValue) \(other.stringValue)")
                 }
             }
-            scrollsWhenShort(sheet)
+            scrollsWhenShort(sheet)  // As on a small display, where the options are higher than the window.
             sheet.recalculateKeyViewLoop()
             var reached = Set<NSView>(), next = sheet.initialFirstResponder
             while let view = next, reached.insert(view).inserted { next = view.nextKeyView }
@@ -235,11 +240,6 @@ extension BundleHost {
         check(speed() == 2 && speed(pressing: "OK") == 1 && speed() == 2, "options: so is a reset that was not saved")
         center.removeObserver(observer)
         withExtendedLifetime(window) { view.stopAnimation() }
-    }
-
-    private static func isRed(_ view: ScreenSaverView) -> Bool {
-        let color = brightness(capture(view), x: 0..<1, y: 0..<1)
-        return color.x > color.y * 2
     }
 
     // MARK: - Captions

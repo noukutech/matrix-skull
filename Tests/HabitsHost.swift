@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 // What macOS and the host of the saver do now and then: hide views without a word, lose announcements, name no display.
 import ScreenSaver
 
@@ -7,6 +10,7 @@ extension BundleHost {
         restartsDuringSleep(viewClass)
         knowsItsDisplay(viewClass)
         findsOptionsByItself(viewClass)
+        isNotFlooded(viewClass)
         keepsReadingOrder(viewClass)
     }
 
@@ -43,6 +47,17 @@ extension BundleHost {
         check(work(view) != before, "hidden: goes on as soon as it can be seen")
         for _ in 0..<50 where !hasExpectedRenderer(view) { run(for: 0.1) }
         check(hasExpectedRenderer(view) && statistics(view)["time", default: -1] > time, "hidden: with the usual renderer")
+        // The window stays, but the view in it is hidden, also when it starts.
+        view.isHidden = true
+        view.stopAnimation()
+        view.startAnimation()
+        run(for: 6)
+        let resting = work(view)
+        run(for: 1)
+        check(work(view) == resting && statistics(view)["usesMetal"] == 0, "hidden: nor does a hidden view work in a visible window")
+        view.isHidden = false
+        run(for: 0.3)
+        check(work(view) != resting, "hidden: until it is shown again")
         store(nil)
         // One that was never visible may be on a display that does not say so.
         view.stopAnimation()

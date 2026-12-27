@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import Foundation
 
 /// What the options panel lets people choose. Anything missing, damaged or unknown falls back to the default.
@@ -68,6 +71,8 @@ extension RainOptions {
         ]
     }
 
+    /// Any program of the same user can write these, so nothing is taken as it is: each value has to be one that the
+    /// panel offers, or its default stays. Options of an unknown version are not guessed at.
     init(stored: [String: Any]?) {
         /// Swift takes the numbers 0 and 1 for a Bool, and a Bool for a number.
         func yesOrNo(_ key: String) -> Bool? {
@@ -85,7 +90,9 @@ extension RainOptions {
         characterSize = choice("characterSize", characterSize)
         color = choice("color", color)
         showsSkull = yesOrNo("showsSkull") ?? showsSkull
-        let names = stored["styles"] as? [String] ?? [], known = SkullStyle.allCases.filter { names.contains($0.name) }
+        // Counted before Swift converts them all, because the list can be of any length.
+        let list = (stored["styles"] as? NSArray).flatMap { $0.count <= SkullStyle.allCases.count ? $0 : nil }
+        let names = list as? [String] ?? [], known = SkullStyle.allCases.filter { names.contains($0.name) }
         if !known.isEmpty { styles = known }
         firstSkull = seconds("firstSkull", Self.firstSkullChoices, firstSkull)
         stay = seconds("stay", Self.stayChoices, stay)

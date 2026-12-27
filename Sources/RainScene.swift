@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import Darwin
 
 func sine(_ angle: Double) -> Double { sin(angle) }
@@ -40,34 +43,34 @@ struct RainScene {
     private(set) var skull: Skull?
     private(set) var caption: Caption?
     private let glyphCount: Int
-    private var seed: UInt64
     private let skullMap: SkullMap?
     private var fonts: FontPicker
     private let captionShapes: [CaptionShape]
     private var captionFont = 0
+    /// Up to which appearance the fonts have been chosen.
+    private var fontAppearance = -1
     private var captionSize = 0.0
     private var captionX = 0.0
     private var captionY = 0.0
     private var captionIsFinished = false
-    /// Decides the order of the styles.
+    /// Decides the order of the styles and fonts, the places and the cells of the skull. All displays share it.
     private var styleSeed: UInt64
     private var allLayers: [Layer]
 
     var layers: [Layer] { hidesRain ? [] : allLayers.filter { $0.rain.columns > 0 } }
     private var hidesRain = false
 
-    /// `captionShapes` has one entry for each font of the caption.
+    /// `captionShapes` has one entry for each font of the caption. `seed` is for the rain, which differs between displays.
     init(
         settings: RainSettings, glyphCount: Int, seed: UInt64, styleSeed: UInt64 = 0, skull: SkullMap? = nil,
         captionShapes: [CaptionShape] = [CaptionShape()]
     ) {
         self.settings = settings
         self.glyphCount = glyphCount
-        self.seed = seed
         skullMap = skull
         self.styleSeed = styleSeed
         self.captionShapes = captionShapes
-        fonts = FontPicker(count: captionShapes.count, seed: seed)
+        fonts = Self.fontPicker(count: captionShapes.count, styleSeed: styleSeed)
         palette = settings.palette(at: 0)
         allLayers = [(0.46, 0.30, 0.75, 0.6), (0.68, 0.55, 0.65, 0.3), (1.0, 1.0, 0.8, 0.0)].enumerated().map {
             let (scale, brightness, density, offset) = $0.element
@@ -119,7 +122,36 @@ struct RainScene {
         }
         prepareSkull(phase: phase, appearance: appearance)
         // The drops of this frame have to know the time if it jumped, or if a late display begins in the middle.
-        if time - earlier > RainSimulation.maximumStep || skull?.appearance != known { skull?.step(by: 0, phase: phase, time: time) }
+        if time - earlier > RainSimulation.maximumStep || skull?.appearance != known {
+            catchUp(phase: phase, from: skull?.appearance == known ? earlier : 0, to: time - elapsed)
+            skull?.step(by: 0, phase: phase, time: time)
+        }
+        rain(by: elapsed, phase: phase)
+        skull?.step(by: elapsed, phase: phase, time: time)
+        updateCaption(phase: phase)
+    }
+
+    /// What the drops did to the skull in the part of this phase that this display missed. Which cells they have hit cannot
+    /// be told from the time alone, so let them fall again; otherwise a display that joins late shows an earlier stage.
+    private mutating func catchUp(phase: SkullSettings.Phase, from earlier: Double, to end: Double) {
+        guard skull?.style == .forceField else { return }
+        let seconds: Double
+        switch phase {
+        case .forming(let now), .dissolving(let now): seconds = now
+        case .rain, .held: return
+        }
+        var moment = max(earlier, time - seconds)
+        while moment < end {
+            let step = min(1.0 / 30, end - moment)
+            moment += step
+            let phase = settings.skull.phase(at: moment).phase
+            skull?.step(by: 0, phase: phase, time: moment)
+            rain(by: step, phase: phase)
+        }
+    }
+
+    /// Lets the rain fall, faster over a skull that it lights or washes away.
+    private mutating func rain(by elapsed: Double, phase: SkullSettings.Phase) {
         // Taken out of the scene while the drops change it, because they belong to the scene as well.
         var skull = self.skull
         self.skull = nil
@@ -139,11 +171,10 @@ struct RainScene {
                     y: top..<top + Double(rows.count) * layer.cellHeight, lights: lights)
             }
         }
-        skull?.step(by: elapsed, phase: phase, time: time)
         self.skull = skull
-        updateCaption(phase: phase)
     }
 
+    /// Makes a skull when its time comes and drops it afterwards, so that plain rain costs no memory for it.
     private mutating func prepareSkull(phase: SkullSettings.Phase, appearance: Int) {
         guard phase != .rain, showsSkull, let skullMap else {
             skull = nil
@@ -152,8 +183,13 @@ struct RainScene {
         guard skull?.appearance != appearance else { return }
         skull = Skull(
             appearance: appearance, style: .style(appearance: appearance, seed: styleSeed, of: settings.skull.styles), settings: settings.skull,
-            map: skullMap, glyphCount: glyphCount, seed: seed &+ UInt64(appearance + 1) &* 0x2545_F491)
-        captionFont = fonts.next()
+            map: skullMap, glyphCount: glyphCount, seed: styleSeed &+ UInt64(appearance + 1) &* 0x2545_F491)
+        // The size of the words depends on their font, so choose it before placing the two.
+        // One for each appearance, also those that this display has missed, so that all displays have the same.
+        while fontAppearance < appearance {
+            captionFont = fonts.next()
+            fontAppearance += 1
+        }
         captionIsFinished = false
         placeShow()
     }
@@ -166,6 +202,7 @@ struct RainScene {
         place.areaHeight = min(0.82 * height, 0.92 * width / SkullMap.aspect)
         place.areaWidth = place.areaHeight * SkullMap.aspect
         let captionWidth = max(min(0.62 * width, 1.9 * place.areaWidth), min(0.86 * width, place.areaWidth))
+        // Whichever limit is reached first counts: long words are limited by the width, short ones by the height.
         let captionHeight = settings.skull.caption.isEmpty ? 0 : min(0.06 * height, 0.075 * place.areaHeight)
         captionSize = min(captionWidth / max(0.1, shape.advance), captionHeight)
         let gap = 1.1 * captionHeight, skullHeight = (box.bottom - box.top) * place.areaHeight
@@ -186,14 +223,19 @@ struct RainScene {
         caption?.size = captionSize
     }
 
+    private static func fontPicker(count: Int, styleSeed: UInt64) -> FontPicker {
+        FontPicker(count: count, seed: styleSeed &+ 0x9E37_79B9_7F4A_7C15)
+    }
+
     /// Back to plain rain in the main colour. The rain itself goes on.
     mutating func restartShow(styleSeed: UInt64) {
         time = 0
         palette = settings.palette(at: 0)
         skull = nil
         caption = nil
-        seed = seed &+ 0x9E37_79B9_7F4A_7C15
         self.styleSeed = styleSeed
+        fonts = Self.fontPicker(count: captionShapes.count, styleSeed: styleSeed)
+        fontAppearance = -1
     }
 
     /// For the tests: goes on from a later time without the steps in between.

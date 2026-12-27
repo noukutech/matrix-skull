@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 /// Decides which timer callbacks draw a frame, so the average never exceeds a chosen rate however often they come.
 struct FrameLimiter {
     private var nextFrame: Double?

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Nouku Technologies India Private Limited (NoukuTech)
+// SPDX-License-Identifier: MIT
+
 import Accelerate
 import CoreGraphics
 import CoreText
@@ -16,6 +19,8 @@ struct GlyphAtlas {
     let bounds: MTLBuffer
     var tiles: SIMD2<Float> { SIMD2(Float(tilesPerRow), Float(tileRows)) }
 
+    /// Draws all characters once, sharp and blurred, so that each frame only copies parts of this picture.
+    /// Fails if the picture would be larger than Metal allows; the view then goes on with Core Text.
     init?(glyphSet: GlyphSet, cellPixels: Double, device: MTLDevice) {
         let tile = max(2, Int((cellPixels * 2).rounded(.up)))
         let perRow = Int(Double(glyphSet.count).squareRoot().rounded(.up))
