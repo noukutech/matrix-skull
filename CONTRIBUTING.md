@@ -86,13 +86,15 @@ until the pre-release is there: GitHub may refuse to tag a commit that is no lon
 1. Run `./build.sh test`. GitHub only runs `check`, which cannot see what the saver shows on a display.
 2. On GitHub, open Actions, Release, press "Run workflow" on `main`, and enter the commit that you tested, from
    `git rev-parse HEAD`. It builds the zip, tags the commit `v<version>`, makes a pre-release with the SHA-256 in the
-   notes, and signs a statement that the zip was built from this repository. If it fails on the way, use "Re-run failed
-   jobs" of that same run. Delete a draft release that it left behind first.
-3. Try it as people get it: download the zip with a browser in a fresh user account, follow `Install.txt`, choose the saver
+   notes, and signs a statement that the zip was built from this repository. If it fails on the way, look at the
+   releases first. If the pre-release is there with the zip and its checksum, nothing is left to do. Otherwise delete the
+   draft, if there is one, and use "Re-run failed jobs" of that same run.
+3. Put the SHA-256 on the NoukuTech product page as well, with its version and next to the one of the current release,
+   because `Install.txt` tells people to compare them. Two places, because someone who takes over one of them could change
+   the zip and the checksum there together.
+4. Try it as people get it: download the zip with a browser in a fresh user account, follow `Install.txt`, choose the saver
    in System Settings, and install it once over an earlier version. Then take the pre-release mark away and choose "Set
    as the latest release".
-4. Put the SHA-256 on the NoukuTech product page as well. Two places, because someone who
-   takes over one of them could change the zip and the checksum there together.
 
 Once, when the repository is made: turn on private vulnerability reporting in its security settings, or the link in
 [SECURITY.md](SECURITY.md) does not work. Add an active ruleset for all tags that restricts updates and deletions
