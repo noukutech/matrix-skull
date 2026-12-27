@@ -161,11 +161,8 @@ final class CaptionRaster {
     var height: Int { letters.height }
 
     init?(caption: Caption, fonts: CaptionFonts, scale: Double) {
-        // The final words set the place of each letter, so nothing moves while they are decoded.
         let size = caption.size * scale, shape = fonts.shapes[caption.font % fonts.shapes.count]
-        guard size >= 4, size < 1000 else { return nil }
-        let font = fonts.font(caption.font, size: size), outline = CaptionFonts.outline(font) * size
-        let places = CaptionFonts.advances(fonts.text.map { CaptionFonts.glyph($0, font) }, font).map { $0 + CaptionFonts.spacing * size }
+        guard Self.canShow(caption, scale: scale) else { return nil }
         // The middle of the ink is the middle of the picture.
         let margin = size * 1.3
         // The soft pictures have fewer pixels, so make the size a multiple of what they leave out,
@@ -185,35 +182,8 @@ final class CaptionRaster {
                 data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
                 space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue
             ) else { return false }
-            if outline > 0 {
-                context.setTextDrawingMode(.fillStroke)
-                context.setLineWidth(outline)
-            }
-            let baseline = Double(height) / 2 - (shape.bottom + shape.height / 2) * size
-            var left = Double(width) / 2 - (shape.left + shape.width / 2) * size
-            if fonts.drawsWholeLine {
-                let strength = caption.slots.reduce(0) { $0 + $1.strength }
-                context.setAlpha(Double(strength) / Double(max(1, caption.slots.count) * Caption.fullStrength))
-                context.setFillColor(gray: 1, alpha: 1)
-                context.textPosition = CGPoint(x: left, y: baseline)
-                CTLineDraw(CaptionFonts.line(fonts.text, size: size), context)
-                return true
-            }
-            for (slot, place) in zip(caption.slots, places) {
-                let letter = CaptionFonts.glyph(slot.character, font)
-                if slot.strength > 0, letter != 0 {
-                    let gray = Double(slot.strength) / Double(Caption.fullStrength)
-                    context.setFillColor(gray: gray, alpha: 1)
-                    context.setStrokeColor(gray: gray, alpha: 1)
-                    // A random character can be wider than the letter it stands for; squeeze it into the same place.
-                    let advance = CaptionFonts.advances([letter], font)[0], squeeze = min(1, place / max(1, advance))
-                    context.saveGState()
-                    context.translateBy(x: left + (place - advance * squeeze) / 2, y: baseline)
-                    context.scaleBy(x: squeeze, y: 1)
-                    CTFontDrawGlyphs(font, [letter], [.zero], 1, context)
-                    context.restoreGState()
-                }
-                left += place
+            Self.drawLetters(caption, fonts: fonts, size: size, center: CGPoint(x: Double(width) / 2, y: Double(height) / 2), in: context) {
+                CGColor(gray: $0, alpha: 1)
             }
             return true
         }
@@ -226,6 +196,50 @@ final class CaptionRaster {
         self.letters = sharp
         self.halo = halo
         self.glow = glow
+    }
+
+    /// Smaller or larger letters are left out on purpose. Any other caption without a raster lacks memory.
+    static func canShow(_ caption: Caption, scale: Double) -> Bool { (4..<1000).contains(caption.size * scale) }
+
+    /// `center` is the middle of the ink. `paint` gives the colour for a strength from 0 to 1.
+    static func drawLetters(
+        _ caption: Caption, fonts: CaptionFonts, size: Double, center: CGPoint, in context: CGContext, paint: (Double) -> CGColor
+    ) {
+        let font = fonts.font(caption.font, size: size), outline = CaptionFonts.outline(font) * size
+        let shape = fonts.shapes[caption.font % fonts.shapes.count]
+        // The final words set the place of each letter, so nothing moves while they are decoded.
+        let places = CaptionFonts.advances(fonts.text.map { CaptionFonts.glyph($0, font) }, font).map { $0 + CaptionFonts.spacing * size }
+        context.textMatrix = .identity
+        if outline > 0 {
+            context.setTextDrawingMode(.fillStroke)
+            context.setLineWidth(outline)
+        }
+        let baseline = center.y - (shape.bottom + shape.height / 2) * size
+        var left = center.x - (shape.left + shape.width / 2) * size
+        if fonts.drawsWholeLine {
+            let strength = caption.slots.reduce(0) { $0 + $1.strength }
+            context.setAlpha(Double(strength) / Double(max(1, caption.slots.count) * Caption.fullStrength))
+            context.setFillColor(paint(1))
+            context.textPosition = CGPoint(x: left, y: baseline)
+            CTLineDraw(CaptionFonts.line(fonts.text, size: size), context)
+            return
+        }
+        for (slot, place) in zip(caption.slots, places) {
+            let letter = CaptionFonts.glyph(slot.character, font)
+            if slot.strength > 0, letter != 0 {
+                let color = paint(Double(slot.strength) / Double(Caption.fullStrength))
+                context.setFillColor(color)
+                context.setStrokeColor(color)
+                // A random character can be wider than the letter it stands for; squeeze it into the same place.
+                let advance = CaptionFonts.advances([letter], font)[0], squeeze = min(1, place / max(1, advance))
+                context.saveGState()
+                context.translateBy(x: left + (place - advance * squeeze) / 2, y: baseline)
+                context.scaleBy(x: squeeze, y: 1)
+                CTFontDrawGlyphs(font, [letter], [.zero], 1, context)
+                context.restoreGState()
+            }
+            left += place
+        }
     }
 
     /// The sides are those of the largest Metal texture. The area is many times what a caption takes on the largest displays.
@@ -297,7 +311,7 @@ final class CaptionRaster {
 @MainActor
 final class CaptionPainter {
     let fonts: CaptionFonts
-    private var last: (slots: [Caption.Slot], font: Int, size: SIMD2<Double>, raster: CaptionRaster?)?
+    private var last: (slots: [Caption.Slot], font: Int, size: SIMD2<Double>, raster: CaptionRaster)?
 
     init(fonts: CaptionFonts) {
         self.fonts = fonts
@@ -306,7 +320,11 @@ final class CaptionPainter {
     func raster(for caption: Caption, scale: Double) -> CaptionRaster? {
         let size = SIMD2(caption.size, scale)
         if let last, last.slots == caption.slots, last.font == caption.font, last.size == size { return last.raster }
-        let raster = CaptionRaster(caption: caption, fonts: fonts, scale: scale)
+        // Nil is not kept, so that a lack of memory is over as soon as there is enough again.
+        guard TestSwitch.metalFault != "raster", let raster = CaptionRaster(caption: caption, fonts: fonts, scale: scale) else {
+            last = nil
+            return nil
+        }
         last = (caption.slots, caption.font, size, raster)
         return raster
     }

@@ -340,7 +340,7 @@ extension BundleHost {
     /// A frame without its caption or its swarm is worse than none: Core Text has to take over, and Metal comes back.
     static func incompleteFramesAreNotShown(_ viewClass: ScreenSaverView.Type) {
         store(["firstSkull": 20, "styles": ["swarm"], "caption": "Hi"])
-        for (fault, time) in [("swarm", 15.0), ("caption", 26)] {
+        for (fault, time) in [("swarm", 15.0), ("caption", 26), ("raster", 26)] {
             // Large enough for a caption, and beside the windows of the other tests.
             let (view, window) = startedView(viewClass, size: NSSize(width: 100, height: 100))
             window.setFrameOrigin(NSPoint(x: 600, y: 0))
@@ -351,6 +351,12 @@ extension BundleHost {
             skip(view, to: time)
             for _ in 0..<20 where statistics(view)["showsMetal"] == 1 { run(for: 0.1) }
             check(statistics(view)["showsMetal"] == 0 && statistics(view)["showsSkull"] == 1, "\(fault) without memory: Core Text takes over")
+            if fault != "swarm" {
+                view.perform(NSSelectorFromString("removeRain"))
+                let both = capture(view)
+                view.perform(NSSelectorFromString("removeCaption"))
+                check(pixels(both) != pixels(capture(view)), "\(fault) without memory: the caption is still drawn")
+            }
             unsetenv("MATRIXSKULL_METAL_FAULT")
             for _ in 0..<30 where statistics(view)["showsMetal"] != 1 { run(for: 0.1) }
             check(statistics(view)["showsMetal"] == 1, "\(fault) without memory: Metal returns afterwards")
@@ -358,6 +364,13 @@ extension BundleHost {
             view.stopAnimation()
         }
         store(nil)
+    }
+
+    /// Of an option that scrolls, the buttons below can only meet the part that shows.
+    static func shown(_ control: NSControl, beside other: NSControl, in content: NSView) -> NSRect {
+        let frame = control.convert(control.bounds, to: content).insetBy(dx: 2, dy: 2)
+        guard let clip = control.enclosingScrollView?.contentView, other.enclosingScrollView == nil else { return frame }
+        return frame.intersection(clip.convert(clip.bounds, to: content))
     }
 
     private static func blocks(_ image: NSBitmapImageRep) -> [Double] {

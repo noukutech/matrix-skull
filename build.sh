@@ -190,7 +190,9 @@ matches() {
 # After a power cut the new copy may be in place while its receipt still waits.
 recover_receipt() {
     # If either cannot be put right, stop: going on could lose the receipt, and with it the only way to know the copy.
-    if matches "$INSTALLED" "$RECEIPT.new"; then replace_file "$RECEIPT.new" "$RECEIPT" || exit 1; fi
+    if matches "$INSTALLED" "$RECEIPT.new"; then
+        replace_file "$RECEIPT.new" "$RECEIPT" && settle "$RECEIPT" || exit 1
+    fi
     local left
     for left in "$INSTALL_DIR/.$NAME.replaced."*; do
         # Or the old copy was already moved away and the new one not there yet. Then the old one is the installed one.
@@ -236,7 +238,7 @@ def flush(path):
     finally:
         os.close(file)
 def flush_folders_of(*paths):
-    # Too late to fail: the move has happened.
+    # Too late to fail: the move has happened. Where a later step relies on it, settle checks.
     for folder in {os.path.dirname(os.path.abspath(path)) for path in paths}:
         try:
             flush(folder)
@@ -258,6 +260,17 @@ try:
 except OSError as error:
     sys.exit("Could not write " + sys.argv[1] + " to the disk: " + error.strerror)
 ' "$1"
+}
+
+# Makes sure that what was moved to or from these paths stays so after a power cut.
+settle() {
+    /usr/bin/python3 -I -c "$FLUSH"'
+try:
+    for folder in {os.path.dirname(os.path.abspath(path)) for path in sys.argv[1:]}:
+        flush(folder)
+except OSError as error:
+    sys.exit("Could not write " + folder + " to the disk: " + error.strerror)
+' "$@"
 }
 
 # Moves a bundle and fails if anything is at the destination, even an empty folder; mv and ditto would merge into it.
@@ -301,8 +314,10 @@ finish() {
         fi
     fi
     # If the new copy is still in place, its waiting receipt is all that knows it. Only the file number counts here:
-    # a check of the signature can fail for a moment, and the receipt would be lost for good.
-    [[ -f "$RECEIPT.new" && ! -L "$RECEIPT.new" && "$(stat -f "file %i" "$INSTALLED" 2>/dev/null)" == "$(grep '^file ' "$RECEIPT.new" 2>/dev/null)" ]] || rm -f "$RECEIPT.new"
+    # a check of the signature can fail for a moment, and the receipt would be lost for good. The same if a power cut
+    # could bring that copy back.
+    [[ ! -e "$RECEIPT.new" && ! -L "$RECEIPT.new" ]] || [[ -f "$RECEIPT.new" && ! -L "$RECEIPT.new" && "$(stat -f "file %i" "$INSTALLED" 2>/dev/null)" == "$(grep '^file ' "$RECEIPT.new" 2>/dev/null)" ]] ||
+        ! settle "$INSTALLED" || rm -f "$RECEIPT.new"
     [[ -z "$PENDING" ]] || rm -f "$PENDING"
     [[ -z "$STAGED" ]] || rm -rf "$STAGED"
     [[ -n "$ASIDE" ]] || return 0
@@ -346,6 +361,8 @@ trash_old() {
 # After an update. Without a Trash the old copy stays under a name that System Settings does not take for a screen saver.
 retire_old() {
     local kept
+    # The old copy only goes once a power cut cannot take back the new one or its receipt.
+    settle "$INSTALLED" "$RECEIPT" || return 1
     trash_old && return 0
     kept="$INSTALL_DIR/$NAME old $(date +%Y-%m-%d-%H%M%S)-$$"
     move_exactly "$ASIDE/$NAME.saver" "$kept" && echo "The old copy is now $kept"
@@ -364,7 +381,7 @@ install_saver() {
     # Into a new file first: writing to a name that others can foresee would follow a link that somebody left there.
     PENDING=$(mktemp "$RECEIPT.XXXXXX")
     receipt_for "$STAGED/$NAME.saver" > "$PENDING"
-    replace_file "$PENDING" "$RECEIPT.new" || exit 1
+    replace_file "$PENDING" "$RECEIPT.new" && settle "$RECEIPT.new" || exit 1
     move_old_aside
     move_exactly "$STAGED/$NAME.saver" "$INSTALLED" || exit 1
     matches "$INSTALLED" "$RECEIPT.new" || was_replaced
@@ -383,6 +400,8 @@ uninstall_saver() {
     # The receipt stays, in case an interrupted run left a copy that cannot be seen now. It fits no other copy.
     [[ -n "$ASIDE" ]] || { echo "Nothing is installed."; return 0; }
     trash_old || exit 1
+    # Otherwise a power cut could bring back the copy without its receipt.
+    settle "$INSTALLED" "$ASIDE/$NAME.saver" "$HOME/.Trash/$NAME" || exit 1
     rm -f "$RECEIPT"
 }
 

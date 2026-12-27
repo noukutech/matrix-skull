@@ -46,6 +46,7 @@ test_receipt() (
     receipt_for "$INSTALLED" > "$RECEIPT"
     if (HOME="$folder/nowhere"; uninstall_saver) 2>/dev/null; then fails "no Trash"; fi
     (check_installed_is_ours) && [[ -e "$INSTALLED" ]] || fails "it is back when there is no Trash"
+    eval "original_$(declare -f move_exactly)"
     # A power cut keeps the order of the steps only if the new copy is on the disk before the old one moves.
     (HOME="$folder"
         build() { :; }
@@ -55,9 +56,28 @@ test_receipt() (
         install_saver) >/dev/null 2>&1 || fails "an update writes its files to the disk"
     [[ "$(head -2 "$folder/steps" | tr '\n' ' ')" == "persist move " ]] || fails "and does so before anything moves"
     if (persist "$folder/nowhere/at/all") 2>/dev/null; then fails "what is not there cannot be on the disk"; fi
+    if (settle "$folder/nowhere/at/all") 2>/dev/null; then fails "nor can a folder that is not there"; fi
+    # The disk refuses to write a folder, at each place that relies on it: no copy is lost or left without its receipt.
+    local call old home found
+    for call in install:1 install:2 uninstall:1; do
+        old=$(stat -f %i "$INSTALLED") home="$folder/home-$call"
+        mkdir -p "$home/.Trash"
+        if (HOME="$home" calls=0
+            build() { :; }
+            settle() { calls=$((calls + 1)); [[ "$calls" -lt "${call#*:}" ]]; }
+            "${call%:*}_saver") >/dev/null 2>&1; then fails "$call stops when the disk refuses"; fi
+        found=$(stat -f %i "$home/.Trash/"* 2>/dev/null || true)
+        case "$call" in
+            install:1) [[ "$(stat -f %i "$INSTALLED")" == "$old" ]] || fails "nothing moves before its receipt is on the disk" ;;
+            install:2) [[ -z "$found" ]] && stat -f %i "$folder/$NAME moved "*.saver | grep -qx "$old" \
+                || fails "the old copy is kept until the new one is on the disk" ;;
+            uninstall:1) [[ -e "$RECEIPT" && "$found" == "$old" ]] || fails "the receipt stays until the copy is gone for good"
+                original_move_exactly "$(echo "$home/.Trash/"*)" "$INSTALLED" ;;
+        esac
+        (recover_receipt; check_installed_is_ours) >/dev/null 2>&1 || fails "the installed copy is known after $call"
+    done
     # Interrupted after every single move: a working copy stays installed, with its receipt, and nothing is lost.
     local signal step command before status
-    eval "original_$(declare -f move_exactly)"
     for signal in INT TERM HUP; do for step in install:1 install:2 install:3 uninstall:1 uninstall:2; do
         command=${step%:*} before=$(stat -f %i "$INSTALLED") status=0
         rm -rf "$folder/.Trash/"*

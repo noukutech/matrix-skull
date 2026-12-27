@@ -147,14 +147,12 @@ extension BundleHost {
                 if needed.width > 0, control.accessibilityLabel() != "Caption text" {
                     check(control.frame.width >= needed.width - 1 && control.frame.height >= needed.height - 1, "options \(name): not cut off: \(title)")
                 }
-                if !(control is NSTextField) || (control as? NSTextField)?.isEditable == true {
-                    check(control.accessibilityLabel()?.isEmpty == false || !title.isEmpty, "options \(name): has a name: \(title)")
-                }
+                let isLabel = (control as? NSTextField)?.isEditable == false
+                check(isLabel || control.accessibilityLabel()?.isEmpty == false || !title.isEmpty, "options \(name): has a name: \(title)")
             }
             for (index, one) in all.enumerated() {
                 for other in all[(index + 1)...] where !one.isDescendant(of: other) && !other.isDescendant(of: one) {
-                    check(!one.convert(one.bounds, to: content).insetBy(dx: 2, dy: 2).intersects(other.convert(other.bounds, to: content).insetBy(dx: 2, dy: 2)),
-                          "options \(name): nothing overlaps: \(one.stringValue) \(other.stringValue)")
+                    check(!shown(one, beside: other, in: content).intersects(shown(other, beside: one, in: content)), "options \(name): nothing overlaps: \(one.stringValue) \(other.stringValue)")
                 }
             }
             scrollsWhenShort(sheet)  // As on a small display, where the options are higher than the window.

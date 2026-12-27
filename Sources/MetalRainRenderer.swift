@@ -336,11 +336,12 @@ final class MetalRainRenderer {
         of scene: RainScene, scale: Double, viewport: SIMD2<Float>, with encoder: MTLRenderCommandEncoder
     ) -> Bool {
         guard let caption = scene.caption, let skull = scene.skull, let atlas = atlases.last,
-              let raster = captions.raster(for: caption, scale: scale)
+              CaptionRaster.canShow(caption, scale: scale)
         else {
             captionTextures = nil
             return true
         }
+        guard let raster = captions.raster(for: caption, scale: scale) else { return false }
         if captionTextures?.raster !== raster {
             // Always new textures, because the GPU may still be reading the old ones.
             captionTextures = Fault.current == .caption ? nil : raster.makeTextures(device: device).map { (raster, $0) }
