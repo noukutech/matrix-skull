@@ -14,6 +14,10 @@ test_receipt() (
     mkdir "$folder/records"
     RECEIPT="$folder/records/receipt"
     fails() { echo "FAIL receipt: $1"; exit 1; }
+    # cd says where it went if it took that from CDPATH.
+    mkdir -p "$folder/here/same" "$folder/there/same"
+    cp build.sh "$folder/here/same/"
+    [[ -z "$(cd "$folder/here" && CDPATH="$folder/there" same/build.sh 2>/dev/null)" ]] || fails "the script stays in its own folder"
     ditto "$SAVER" "$folder/staged"
     receipt_for "$folder/staged" > "$RECEIPT"
     move_exactly "$folder/staged" "$INSTALLED"

@@ -337,7 +337,7 @@ final class MatrixSkullView: ScreenSaverView {
         logRenderer(now: now)
     }
 
-    private var isVisible: Bool { window?.occlusionState.contains(.visible) == true }
+    private var isVisible: Bool { window?.occlusionState.contains(.visible) == true && !isHiddenOrHasHiddenAncestor }
 
     /// The host may dismiss a view without stopping it. One that could be seen before then rests and frees its video memory.
     private func isLongHidden(now: TimeInterval) -> Bool {

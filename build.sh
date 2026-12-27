@@ -6,6 +6,8 @@
 set -euo pipefail
 # Before any other command: a program with the name of a system tool in a folder of the user must not run instead of it.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+# Nor must CDPATH lead to another folder of the same name.
+unset CDPATH
 cd "$(dirname "$0")"
 
 # Only soak takes an argument. Anything else is a mistake, so say so before doing something.
@@ -38,6 +40,8 @@ mkdir -p "$BUILD"
 [[ ! -L "$BUILD/lock" ]] && [[ -f "$BUILD/lock" || ! -e "$BUILD/lock" ]] || { echo "Refusing: $BUILD/lock is not a file." >&2; exit 1; }
 exec 9>>"$BUILD/lock"
 lockf -t 120 9
+# What a build left that failed or was interrupted.
+rm -rf "$BUILD/obj"
 
 # Waits for every background job, then fails if any failed. Never leaves a job writing after the lock is released.
 wait_all() {

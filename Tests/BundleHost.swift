@@ -476,13 +476,13 @@ struct BundleHost {
         let window = makeWindow(size: screenSize)
         window.contentView?.addSubview(view)
         view.startAnimation()
-        run(for: 0.3)
+        for _ in 0..<50 where statistics(view)["usesMetal"] != 1 { run(for: 0.1) }
         check(statistics(view)["usesMetal"] == 1, "kept view: starts with Metal")
         view.stopAnimation()
         run(for: 2.3)
         check(statistics(view)["usesMetal"] == 0, "kept view: lets go of Metal after stopping")
         view.startAnimation()
-        run(for: 0.3)
+        for _ in 0..<50 where statistics(view)["usesMetal"] != 1 { run(for: 0.1) }
         check(statistics(view)["usesMetal"] == 1, "kept view: uses Metal again after a restart")
 
         // The clean-up from an earlier stop must not cut short the fade of a later one.

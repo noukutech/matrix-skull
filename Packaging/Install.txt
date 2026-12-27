@@ -16,8 +16,10 @@ download it again.
    window and press Return.
 2. Open https://github.com/noukutech/matrix-skull/releases yourself, do not use a
    link that came with the file, and compare with the SHA-256 of this version.
+3. Once Matrix Skull is listed on the product page of NoukuTech, compare with the
+   one there too. Whoever takes over one of the two cannot change the other.
 
-If it is not exactly the same, stop. Do not install it and delete the file.
+If it is not exactly the same everywhere, stop. Do not install it and delete the file.
 
 
 INSTALL

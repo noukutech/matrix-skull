@@ -24,8 +24,9 @@ There are two ways. Both install it for your user only and need no administrator
    Safari unpacks downloads by itself. To keep the zip, first turn off Safari > Settings > General > Open "safe" files
    after downloading.
 2. **Check it before you open it.** Open Terminal, type `shasum -a 256` and a space, drag the zip into the window and
-   press Return. Compare the result with the SHA-256 in the release notes. **If it differs, stop**, delete the file and
-   [tell us](#report-a-problem).
+   press Return. Compare the result with the SHA-256 in the release notes, and once Matrix Skull is listed on the
+   product page of NoukuTech, also with the one there: whoever takes over one of the two cannot change the other.
+   **If any of them differs, stop**, delete the file and [tell us](#report-a-problem).
 3. Double-click the zip, then `MatrixSkull.saver`, and install it for this user.
 4. Open System Settings > Wallpaper, click Screen Saver, choose Custom, then Other, and pick Matrix Skull.
 
