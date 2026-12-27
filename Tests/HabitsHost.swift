@@ -47,8 +47,10 @@ extension BundleHost {
         check(work(view) != before, "hidden: goes on as soon as it can be seen")
         for _ in 0..<50 where !hasExpectedRenderer(view) { run(for: 0.1) }
         check(hasExpectedRenderer(view) && statistics(view)["time", default: -1] > time, "hidden: with the usual renderer")
-        // The window stays, but the view in it is hidden.
+        // The window stays, but the view in it is hidden, also when it starts.
         view.isHidden = true
+        view.stopAnimation()
+        view.startAnimation()
         run(for: 6)
         let resting = work(view)
         run(for: 1)

@@ -60,11 +60,20 @@ test_receipt() (
         persist() { echo persist >> "$folder/steps"; original_persist "$@"; }
         move_exactly() { echo move >> "$folder/steps"; really_move_exactly "$@"; }
         install_saver) >/dev/null 2>&1 || fails "an update writes its files to the disk"
-    [[ "$(head -2 "$folder/steps" | tr '\n' ' ')" == "persist move " ]] || fails "and does so before anything moves"
+    [[ "$(head -3 "$folder/steps" | tr '\n' ' ')" == "persist persist move " ]] || fails "and does so before anything moves"
     if (persist "$folder/nowhere/at/all") 2>/dev/null; then fails "what is not there cannot be on the disk"; fi
-    if (settle "$folder/nowhere/at/all") 2>/dev/null; then fails "nor can a folder that is not there"; fi
-    # The disk refuses to write a folder, at each place that relies on it: no copy is lost or left without its receipt.
     local call old home found aside
+    if (settle "$folder/nowhere/at/all") 2>/dev/null; then fails "nor can a folder that is not there"; fi
+    # An error of the disk is not hidden by a second try, but a disk without the full flush is no error.
+    for call in "EIO 1" "ENOTSUP 0"; do
+        found=0
+        /usr/bin/python3 -I -c "$FLUSH"'
+def refuse(*_): raise OSError(getattr(errno, sys.argv[1]), "refused")
+fcntl.fcntl = refuse
+flush(sys.argv[2])' "${call% *}" "$folder" 2>/dev/null || found=1
+        [[ "$found" == "${call#* }" ]] || fails "a disk that answers ${call% *}"
+    done
+    # The disk refuses to write a folder, at each place that relies on it: no copy is lost or left without its receipt.
     for call in install:1 install:2 install:3 install:4 uninstall:1; do
         old=$(stat -f %i "$INSTALLED") home="$folder/home-$call"
         mkdir -p "$home/.Trash"

@@ -228,29 +228,26 @@ check_installed_is_ours() {
     fi
 }
 
-# A power cut must not undo a step but keep a later one. So what is moved goes to the disk first, and every move before
-# the next one. Not every disk knows F_FULLFSYNC, which also empties the memory of the disk itself.
+# A power cut must not undo a step but keep a later one. So what is moved goes to the disk first, and settle stands before
+# every step that relies on an earlier move. Nothing else writes folders to the disk, because an error may be reported
+# only once and must reach settle. Not every disk knows F_FULLFSYNC, which also empties the memory of the disk itself;
+# any other error of it is a real one, which a second try with fsync could hide.
 FLUSH='
-import ctypes, fcntl, os, sys
+import ctypes, errno, fcntl, os, sys
 def flush(path):
     file = os.open(path, os.O_RDONLY)
     try:
         try:
             fcntl.fcntl(file, fcntl.F_FULLFSYNC)
-        except OSError:
+        except OSError as error:
+            if error.errno not in (errno.ENOTSUP, errno.EINVAL, errno.ENOTTY):
+                raise
             os.fsync(file)
     finally:
         os.close(file)
-def flush_folders_of(*paths):
-    # Too late to fail: the move has happened. Where a later step relies on it, settle checks.
-    for folder in {os.path.dirname(os.path.abspath(path)) for path in paths}:
-        try:
-            flush(folder)
-        except OSError:
-            pass
 '
 
-# Writes a folder and everything in it to the disk.
+# Writes a file, or a folder and everything in it, to the disk.
 persist() {
     /usr/bin/python3 -I -c "$FLUSH"'
 try:
@@ -292,7 +289,6 @@ move_exactly() {
 system = ctypes.CDLL(None, use_errno=True)
 if system.renamex_np(os.fsencode(sys.argv[1]), os.fsencode(sys.argv[2]), 4) != 0:
     sys.exit("Could not move " + sys.argv[1] + " to " + sys.argv[2] + ": " + os.strerror(ctypes.get_errno()))
-flush_folders_of(sys.argv[1], sys.argv[2])
 ' "$1" "$2"
 }
 
@@ -301,11 +297,9 @@ flush_folders_of(sys.argv[1], sys.argv[2])
 replace_file() {
     /usr/bin/python3 -I -c "$FLUSH"'
 try:
-    flush(sys.argv[1])
     os.rename(sys.argv[1], sys.argv[2])
 except OSError as error:
     sys.exit("Could not move " + sys.argv[1] + " to " + sys.argv[2] + ": " + error.strerror)
-flush_folders_of(sys.argv[1], sys.argv[2])
 ' "$1" "$2"
 }
 
@@ -404,6 +398,7 @@ install_saver() {
     # Into a new file first: writing to a name that others can foresee would follow a link that somebody left there.
     PENDING=$(mktemp "$RECEIPT.XXXXXX")
     receipt_for "$STAGED/$NAME.saver" > "$PENDING"
+    persist "$PENDING" || exit 1
     replace_file "$PENDING" "$RECEIPT.new" && settle "$RECEIPT.new" || exit 1
     move_old_aside
     move_exactly "$STAGED/$NAME.saver" "$INSTALLED" || exit 1
@@ -459,6 +454,7 @@ package() {
     ditto -c -k --norsrc --noextattr --keepParent "$copy" "$PACKING/$zip"
     # Of the zip that was just made, not of what may be at the final place a moment later.
     packed=$(cd "$PACKING" && shasum -a 256 "$zip")
+    persist "$PACKING" || exit 1
     # One step, so that there is always either the old zip or the new one.
     replace_file "$PACKING/$zip" "dist/$zip" || exit 1
     echo "Packed dist/$zip, $(stat -f %z "dist/$zip") bytes. Publish this checksum apart from the zip:"

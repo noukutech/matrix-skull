@@ -31,6 +31,7 @@ final class MatrixSkullView: ScreenSaverView {
     /// When this view was started, and when anybody could last see it since then.
     private var started = -Double.infinity
     private var lastSeen = -Double.infinity
+    private var hiddenSince: TimeInterval?
     /// Whether Core Text's last picture is still there.
     private var hasPicture = false
     var captions: CaptionPainter
@@ -212,7 +213,7 @@ final class MatrixSkullView: ScreenSaverView {
         }
         isStopped = false
         updateSleep()
-        (awakeSince, lastSeen, started) = (nil, -.infinity, ProcessInfo.processInfo.systemUptime)
+        (awakeSince, hiddenSince, lastSeen, started) = (nil, nil, -.infinity, ProcessInfo.processInfo.systemUptime)
         resumesWhenAttached = false
         lastFrame = nil
         limiter = FrameLimiter()
@@ -342,7 +343,9 @@ final class MatrixSkullView: ScreenSaverView {
     /// The host may dismiss a view without stopping it. One that could be seen before then rests and frees its video memory.
     private func isLongHidden(now: TimeInterval) -> Bool {
         if isVisible { lastSeen = now }
-        guard lastSeen > -.infinity, now - lastSeen > 5 else { return false }
+        // A view that is hidden itself needs no proof that its display tells what can be seen.
+        hiddenSince = isHiddenOrHasHiddenAncestor ? hiddenSince ?? now : nil
+        guard lastSeen > -.infinity && now - lastSeen > 5 || now - (hiddenSince ?? now) > 5 else { return false }
         if metal != nil { tearDownMetal() }
         lastFrame = nil
         return true
