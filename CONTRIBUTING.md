@@ -79,7 +79,8 @@ built bundle.
 
 ## Releasing (maintainers)
 
-Work from a fresh clone of the reviewed commit on `main`.
+First merge a pull request that raises `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`, if the version
+there is already released. Then work from a fresh clone of `main`.
 
 1. Run `./build.sh test`. GitHub only runs `check`, which cannot see what the saver shows on a display.
 2. On GitHub, open Actions, Release, press "Run workflow" on `main`, and enter the commit that you tested, from
@@ -92,5 +93,5 @@ Work from a fresh clone of the reviewed commit on `main`.
    takes over one of them could change the zip and the checksum there together.
 
 Once, when the repository is made: turn on private vulnerability reporting in its security settings, or the link in
-[SECURITY.md](SECURITY.md) does not work. Add a ruleset for tags `v*` that restricts updates and deletions, so that a
-version stays what it was.
+[SECURITY.md](SECURITY.md) does not work. Add an active ruleset for all tags that restricts updates and deletions
+but not creations, with an empty bypass list, so that a version stays what it was.
