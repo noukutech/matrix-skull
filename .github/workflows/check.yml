@@ -1,4 +1,4 @@
-# Builds and tests every pull request and what is merged. The tests that need a display run on a real Mac before a release.
+# Builds and tests pull requests without conflicts, and what is merged. The tests that need a display run on a real Mac before a release.
 name: Check
 
 on:

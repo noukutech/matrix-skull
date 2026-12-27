@@ -5,6 +5,10 @@ name: Release
 # Started by hand on main, not by a tag: a tag can sit on a commit nobody merged, and would bring its own copy of this file.
 on:
   workflow_dispatch:
+    inputs:
+      commit:
+        description: The full id of the commit on main that passed ./build.sh test on a real Mac
+        required: true
 
 permissions:
   contents: read
@@ -20,9 +24,14 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Only main is released
+      # Against mistakes. Whoever may start this can also make a release without it.
+      - name: Only the tested commit on main is released
+        env:
+          TESTED: ${{ inputs.commit }}
         run: |
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Run this on main, not on $GITHUB_REF."; exit 1; }
+          [[ "$TESTED" == "$GITHUB_SHA" ]] || {
+            echo "::error::main is at $GITHUB_SHA, which is not the commit that was tested. Test that one."; exit 1; }
       # Pinned to a commit, because a tag can be moved to other code.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,7 +71,8 @@ jobs:
           name: zip
       - name: Tag the commit that was built
         run: |
-          # Fails if the tag exists, which is fine for a second attempt, as long as it is on this commit.
+          # Fails if the tag exists, which is fine for a second attempt, as long as it is on this commit. The rules of the
+          # repository keep a version tag from being moved or deleted afterwards.
           gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --silent || true
           tagged=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)
           [[ "$tagged" == "$GITHUB_SHA" ]] || {

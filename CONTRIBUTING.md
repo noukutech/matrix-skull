@@ -82,8 +82,9 @@ built bundle.
 Work from a fresh clone of the reviewed commit on `main`.
 
 1. Run `./build.sh test`. GitHub only runs `check`, which cannot see what the saver shows on a display.
-2. On GitHub, open Actions, Release, and press "Run workflow" on `main`. It builds the zip, tags the commit `v<version>`,
-   makes a pre-release with the SHA-256 in the notes, and signs a statement that the zip was built from this repository.
+2. On GitHub, open Actions, Release, press "Run workflow" on `main`, and enter the commit that you tested, from
+   `git rev-parse HEAD`. It builds the zip, tags the commit `v<version>`, makes a pre-release with the SHA-256 in the
+   notes, and signs a statement that the zip was built from this repository.
 3. Try it as people get it: download the zip with a browser in a fresh user account, follow `Install.txt`, choose the saver
    in System Settings, and install it once over an earlier version. Then take the pre-release mark away and choose "Set
    as the latest release".
@@ -91,4 +92,5 @@ Work from a fresh clone of the reviewed commit on `main`.
    takes over one of them could change the zip and the checksum there together.
 
 Once, when the repository is made: turn on private vulnerability reporting in its security settings, or the link in
-[SECURITY.md](SECURITY.md) does not work.
+[SECURITY.md](SECURITY.md) does not work. Add a ruleset for tags `v*` that restricts updates and deletions, so that a
+version stays what it was.
