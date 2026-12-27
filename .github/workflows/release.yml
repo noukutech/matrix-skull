@@ -74,7 +74,8 @@ jobs:
           # Fails if the tag exists, which is fine for a second attempt, as long as it is on this commit. The rules of the
           # repository keep a version tag from being moved or deleted afterwards.
           gh api "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" --silent || true
-          tagged=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)
+          tagged=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha) || {
+            echo "::error::GitHub did not make the tag, see above. Is $GITHUB_SHA still the newest commit on main?"; exit 1; }
           [[ "$tagged" == "$GITHUB_SHA" ]] || {
             echo "::error::$TAG is already on $tagged. Raise the version in Info.plist for a new release."; exit 1; }
       # Lets anybody check that GitHub built this zip from this repository: gh attestation verify <zip> --repo <repository>

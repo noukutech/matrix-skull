@@ -79,13 +79,15 @@ built bundle.
 
 ## Releasing (maintainers)
 
-First merge a pull request that raises `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`, if the version
-there is already released. Then work from a fresh clone of `main`.
+If the tag `v<version>` already exists for the version in `Info.plist`, released or not, first merge a pull request that
+raises `CFBundleShortVersionString` and `CFBundleVersion`. Then work from a fresh clone of `main`, and merge nothing else
+until the pre-release is there: GitHub may refuse to tag a commit that is no longer the newest one.
 
 1. Run `./build.sh test`. GitHub only runs `check`, which cannot see what the saver shows on a display.
 2. On GitHub, open Actions, Release, press "Run workflow" on `main`, and enter the commit that you tested, from
    `git rev-parse HEAD`. It builds the zip, tags the commit `v<version>`, makes a pre-release with the SHA-256 in the
-   notes, and signs a statement that the zip was built from this repository.
+   notes, and signs a statement that the zip was built from this repository. If it fails on the way, use "Re-run failed
+   jobs" of that same run. Delete a draft release that it left behind first.
 3. Try it as people get it: download the zip with a browser in a fresh user account, follow `Install.txt`, choose the saver
    in System Settings, and install it once over an earlier version. Then take the pre-release mark away and choose "Set
    as the latest release".
