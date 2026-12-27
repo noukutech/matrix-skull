@@ -30,6 +30,8 @@ There are two ways. Both install it for your user only and need no administrator
 3. Double-click the zip, then `MatrixSkull.saver`, and install it for this user.
 4. Open System Settings > Wallpaper, click Screen Saver, choose Custom, then Other, and pick Matrix Skull.
 
+If the Options button there does nothing, quit System Settings and open it again.
+
 The saver is not notarized by Apple, so macOS will probably block it the first time. `Install.txt` in the zip explains
 what to do then: System Settings > Privacy & Security > Open Anyway. A Mac that a company or school manages may not
 offer that.
