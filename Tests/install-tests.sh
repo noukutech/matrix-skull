@@ -10,7 +10,9 @@ test_receipt() (
     trap 'rm -rf "$folder"' EXIT
     INSTALL_DIR="$folder"
     INSTALLED="$folder/$NAME.saver"
-    RECEIPT="$folder/receipt"
+    # Not beside the copy, as in real life: the disk may write the two folders in any order.
+    mkdir "$folder/records"
+    RECEIPT="$folder/records/receipt"
     fails() { echo "FAIL receipt: $1"; exit 1; }
     ditto "$SAVER" "$folder/staged"
     receipt_for "$folder/staged" > "$RECEIPT"
@@ -58,23 +60,29 @@ test_receipt() (
     if (persist "$folder/nowhere/at/all") 2>/dev/null; then fails "what is not there cannot be on the disk"; fi
     if (settle "$folder/nowhere/at/all") 2>/dev/null; then fails "nor can a folder that is not there"; fi
     # The disk refuses to write a folder, at each place that relies on it: no copy is lost or left without its receipt.
-    local call old home found
-    for call in install:1 install:2 uninstall:1; do
+    local call old home found aside
+    for call in install:1 install:2 install:3 install:4 uninstall:1; do
         old=$(stat -f %i "$INSTALLED") home="$folder/home-$call"
         mkdir -p "$home/.Trash"
         if (HOME="$home" calls=0
             build() { :; }
-            settle() { calls=$((calls + 1)); [[ "$calls" -lt "${call#*:}" ]]; }
+            flush_folders() { calls=$((calls + 1)); [[ "$calls" != "${call#*:}" ]]; }
             "${call%:*}_saver") >/dev/null 2>&1; then fails "$call stops when the disk refuses"; fi
         found=$(stat -f %i "$home/.Trash/"* 2>/dev/null || true)
         case "$call" in
             install:1) [[ "$(stat -f %i "$INSTALLED")" == "$old" ]] || fails "nothing moves before its receipt is on the disk" ;;
-            install:2) [[ -z "$found" ]] && stat -f %i "$folder/$NAME moved "*.saver | grep -qx "$old" \
-                || fails "the old copy is kept until the new one is on the disk" ;;
+            install:*) aside=$(echo "$folder/.$NAME.replaced."*)
+                [[ -z "$found" && "$(stat -f %i "$aside/$NAME.saver")" == "$old" ]] || fails "$call keeps the old copy until the new one is on the disk"
+                [[ "$call" != install:2 ]] || { matches "$INSTALLED" "$RECEIPT.new" && matches "$aside/$NAME.saver" "$RECEIPT"; } \
+                    || fails "both receipts stay until the new copy is on the disk"
+                # As if the power cut had taken the new copy back: the old one is known and returns.
+                if [[ "$call" == install:2 ]]; then original_move_exactly "$INSTALLED" "$home/new"
+                else original_move_exactly "$aside/$NAME.saver" "$home/old"; rmdir "$aside"; fi ;;
             uninstall:1) [[ -e "$RECEIPT" && "$found" == "$old" ]] || fails "the receipt stays until the copy is gone for good"
                 original_move_exactly "$(echo "$home/.Trash/"*)" "$INSTALLED" ;;
         esac
-        (recover_receipt; check_installed_is_ours) >/dev/null 2>&1 || fails "the installed copy is known after $call"
+        (recover_receipt; check_installed_is_ours) >/dev/null 2>&1 && [[ -e "$INSTALLED" ]] || fails "the installed copy is known after $call"
+        [[ "$call" != install:2 || "$(stat -f %i "$INSTALLED")" == "$old" ]] || fails "the old copy comes back"
     done
     # Interrupted after every single move: a working copy stays installed, with its receipt, and nothing is lost.
     local signal step command before status

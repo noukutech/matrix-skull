@@ -191,7 +191,7 @@ matches() {
 recover_receipt() {
     # If either cannot be put right, stop: going on could lose the receipt, and with it the only way to know the copy.
     if matches "$INSTALLED" "$RECEIPT.new"; then
-        replace_file "$RECEIPT.new" "$RECEIPT" && settle "$RECEIPT" || exit 1
+        place_receipt && settle "$RECEIPT" || exit 1
     fi
     local left
     for left in "$INSTALL_DIR/.$NAME.replaced."*; do
@@ -262,8 +262,16 @@ except OSError as error:
 ' "$1"
 }
 
-# Makes sure that what was moved to or from these paths stays so after a power cut.
+# Makes sure that what was moved to or from these paths stays so after a power cut. Once this failed it fails to the end,
+# because a disk may report an error only once and then claim that all is well.
+DISK_FAILED=""
 settle() {
+    [[ -z "$DISK_FAILED" ]] && flush_folders "$@" && return 0
+    DISK_FAILED=yes
+    return 1
+}
+
+flush_folders() {
     /usr/bin/python3 -I -c "$FLUSH"'
 try:
     for folder in {os.path.dirname(os.path.abspath(path)) for path in sys.argv[1:]}:
@@ -297,13 +305,20 @@ flush_folders_of(sys.argv[1], sys.argv[2])
 ' "$1" "$2"
 }
 
+# From here on the installed copy is the new one. Its receipt must not get to the disk before the copy itself: after a power
+# cut the old copy would be there with the receipt of the new one, and nothing would know it.
+place_receipt() {
+    settle "$INSTALLED" && replace_file "$RECEIPT.new" "$RECEIPT"
+}
+
 # Runs whenever the script ends, also after Ctrl-C. Until the new bundle is in place the old one goes back.
 STAGED="" ASIDE="" IS_OURS="" PENDING=""
 finish() {
     trap '' INT TERM HUP
     # One failure must not keep the rest from being cleaned up.
     set +e
-    if matches "$INSTALLED" "$RECEIPT.new" && ! replace_file "$RECEIPT.new" "$RECEIPT"; then
+    # If the disk fails, both receipts and both copies stay where they are. The next run can put right what it finds.
+    if matches "$INSTALLED" "$RECEIPT.new" && ! place_receipt && [[ -z "$DISK_FAILED" ]]; then
         # Without its receipt the new copy could never be updated or removed, so take it out again.
         echo "The receipt $RECEIPT cannot be written, so the new copy is not installed." >&2
         move_exactly "$INSTALLED" "$STAGED/$NAME.saver"
@@ -322,7 +337,11 @@ finish() {
     [[ -z "$STAGED" ]] || rm -rf "$STAGED"
     [[ -n "$ASIDE" ]] || return 0
     local old="$ASIDE/$NAME.saver" beside
-    if [[ -e "$old" || -L "$old" ]] && ! { [[ -n "$IS_OURS" ]] && matches "$INSTALLED" "$RECEIPT" && retire_old; } && ! move_exactly "$old" "$INSTALLED"; then
+    if [[ ! -e "$old" && ! -L "$old" ]] || { [[ -n "$IS_OURS" ]] && matches "$INSTALLED" "$RECEIPT" && retire_old; }; then
+        :
+    elif [[ -n "$DISK_FAILED" && -e "$INSTALLED" ]]; then
+        echo "The disk could not be written, so the old copy is kept in $ASIDE" >&2
+    elif ! move_exactly "$old" "$INSTALLED"; then
         # Its place is taken. Keep it beside that one, where the Finder and System Settings show it.
         beside="$INSTALL_DIR/$NAME moved $(date +%Y-%m-%d-%H%M%S)-$$.saver"
         move_exactly "$old" "$beside" || beside="$ASIDE"
@@ -385,7 +404,7 @@ install_saver() {
     move_old_aside
     move_exactly "$STAGED/$NAME.saver" "$INSTALLED" || exit 1
     matches "$INSTALLED" "$RECEIPT.new" || was_replaced
-    replace_file "$RECEIPT.new" "$RECEIPT" || exit 1
+    place_receipt && settle "$RECEIPT" || exit 1
     echo "Installed $INSTALLED"
     [[ -n "$ASIDE" ]] || return 0
     # If somebody replaced the new copy already, finish keeps the old one.

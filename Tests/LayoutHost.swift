@@ -346,7 +346,10 @@ extension BundleHost {
             window.setFrameOrigin(NSPoint(x: 600, y: 0))
             window.ignoresMouseEvents = true
             window.orderFrontRegardless()
-            run(for: 0.5)
+            // Without a frame from Metal on the screen first, there would be nothing to take over from.
+            let earlier = statistics(view)["framesOnScreen", default: 0]
+            for _ in 0..<50 where statistics(view)["framesOnScreen", default: 0] <= earlier || statistics(view)["showsMetal"] != 1 { run(for: 0.1) }
+            check(statistics(view)["framesOnScreen", default: 0] > earlier && statistics(view)["showsMetal"] == 1, "\(fault) without memory: Metal draws before")
             setenv("MATRIXSKULL_METAL_FAULT", fault, 1)
             skip(view, to: time)
             for _ in 0..<20 where statistics(view)["showsMetal"] == 1 { run(for: 0.1) }
